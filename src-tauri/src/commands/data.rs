@@ -650,7 +650,7 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
 
     let project_tasks: Vec<Value> = {
         let mut stmt = conn
-            .prepare("SELECT id, project_id, phase, title, status, created_at, updated_at, completed_at FROM project_tasks ORDER BY id")
+            .prepare("SELECT id, project_id, phase, title, status, created_at, updated_at, completed_at, owner, start_date, due_date FROM project_tasks ORDER BY id")
             .map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| {
             Ok(json!({
@@ -662,6 +662,9 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
                 "created_at": r.get::<_, String>(5)?,
                 "updated_at": r.get::<_, String>(6)?,
                 "completed_at": r.get::<_, Option<String>>(7)?,
+                "owner": r.get::<_, Option<String>>(8)?,
+                "start_date": r.get::<_, Option<String>>(9)?,
+                "due_date": r.get::<_, Option<String>>(10)?,
             }))
         })
         .map_err(|e| e.to_string())?
@@ -672,7 +675,7 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
 
     let project_task_notes: Vec<Value> = {
         let mut stmt = conn
-            .prepare("SELECT id, task_id, content, created_at, updated_at FROM project_task_notes ORDER BY id")
+            .prepare("SELECT id, task_id, content, created_at, updated_at, record_date, archived FROM project_task_notes ORDER BY id")
             .map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| {
             Ok(json!({
@@ -681,6 +684,8 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
                 "content": r.get::<_, String>(2)?,
                 "created_at": r.get::<_, String>(3)?,
                 "updated_at": r.get::<_, String>(4)?,
+                "record_date": r.get::<_, Option<String>>(5)?,
+                "archived": r.get::<_, i64>(6)?,
             }))
         })
         .map_err(|e| e.to_string())?
@@ -1000,8 +1005,8 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
     if let Some(arr) = data.get("project_tasks").and_then(|v| v.as_array()) {
         for t in arr {
             tx.execute(
-                r#"INSERT INTO project_tasks (id, project_id, phase, title, status, created_at, updated_at, completed_at)
-                       VALUES (?1,?2,?3,?4,?5,COALESCE(?6, datetime('now','localtime')), COALESCE(?7, datetime('now','localtime')), ?8)"#,
+                r#"INSERT INTO project_tasks (id, project_id, phase, title, status, created_at, updated_at, completed_at, owner, start_date, due_date)
+                       VALUES (?1,?2,?3,?4,?5,COALESCE(?6, datetime('now','localtime')), COALESCE(?7, datetime('now','localtime')), ?8, ?9, ?10, ?11)"#,
                 params![
                     t.get("id").and_then(|v| v.as_i64()),
                     t.get("project_id").and_then(|v| v.as_i64()).unwrap_or(0),
@@ -1011,6 +1016,9 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
                     t.get("created_at").and_then(|v| v.as_str()),
                     t.get("updated_at").and_then(|v| v.as_str()),
                     t.get("completed_at").and_then(|v| v.as_str()),
+                    t.get("owner").and_then(|v| v.as_str()),
+                    t.get("start_date").and_then(|v| v.as_str()),
+                    t.get("due_date").and_then(|v| v.as_str()),
                 ],
             )
             .map_err(|e| e.to_string())?;
@@ -1020,14 +1028,16 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
     if let Some(arr) = data.get("project_task_notes").and_then(|v| v.as_array()) {
         for n in arr {
             tx.execute(
-                r#"INSERT INTO project_task_notes (id, task_id, content, created_at, updated_at)
-                       VALUES (?1,?2,?3,COALESCE(?4, datetime('now','localtime')), COALESCE(?5, datetime('now','localtime')))"#,
+                r#"INSERT INTO project_task_notes (id, task_id, content, created_at, updated_at, record_date, archived)
+                       VALUES (?1,?2,?3,COALESCE(?4, datetime('now','localtime')), COALESCE(?5, datetime('now','localtime')), ?6, COALESCE(?7, 0))"#,
                 params![
                     n.get("id").and_then(|v| v.as_i64()),
                     n.get("task_id").and_then(|v| v.as_i64()).unwrap_or(0),
                     n.get("content").and_then(|v| v.as_str()).unwrap_or(""),
                     n.get("created_at").and_then(|v| v.as_str()),
                     n.get("updated_at").and_then(|v| v.as_str()),
+                    n.get("record_date").and_then(|v| v.as_str()),
+                    n.get("archived").and_then(|v| v.as_i64()),
                 ],
             )
             .map_err(|e| e.to_string())?;

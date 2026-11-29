@@ -89,6 +89,9 @@ fn make_task(conn: &Connection, project_id: i64, phase: i64, title: &str) -> i64
             project_id,
             phase,
             title: title.into(),
+            owner: None,
+            start_date: None,
+            due_date: None,
         },
     )
     .expect("create task")
@@ -145,6 +148,9 @@ async fn project_crud_aggregates_and_phase_tasks() {
             phase: None,
             title: None,
             status: Some("done".into()),
+            owner: None,
+            start_date: None,
+            due_date: None,
         },
     )
     .expect("mark task done");

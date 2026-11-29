@@ -55,6 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/", label: "看板", icon: <BoardIcon />, end: true },
       { to: "/projects", label: "项目", icon: <ProjectIcon /> },
+      { to: "/projects/workbench", label: "工作台", icon: <WorkbenchIcon /> },
       { to: "/notes", label: "便签", icon: <NoteIcon /> },
       { to: "/toolbox", label: "工具箱", icon: <ToolboxIcon /> },
     ],
@@ -234,6 +235,16 @@ function ProjectIcon() {
       <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
       <path d="M3.5 9.5h17M9 9.5v10" />
       <path d="M12.5 13.5h4M12.5 16.5h3" />
+    </svg>
+  );
+}
+
+function WorkbenchIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <rect x="3.5" y="4.5" width="5" height="15" rx="1.5" />
+      <rect x="9.5" y="4.5" width="6" height="15" rx="1.5" />
+      <rect x="16.5" y="4.5" width="4" height="15" rx="1.5" />
     </svg>
   );
 }

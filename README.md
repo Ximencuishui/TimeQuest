@@ -14,7 +14,7 @@
 
 <p align="center">
   目标倒计时 · 自习推进器<br />
-  当前版本 <strong>4.0.1</strong>
+  当前版本 <strong>4.1.0</strong>
 </p>
 
 ## 效果预览
@@ -68,10 +68,10 @@
 
 ### 下载安装
 
-Windows 安装包在 [v4.0.1 Release](https://github.com/Ximencuishui/TimeQuest/releases/tag/v4.0.1)：
+Windows 安装包在 [v4.1.0 Release](https://github.com/Ximencuishui/TimeQuest/releases/tag/v4.1.0)：
 
-- **[下载 TimeQuest 4.0.1（MSI）](https://github.com/Ximencuishui/TimeQuest/releases/download/v4.0.1/TimeQuest_4.0.1_x64_zh-CN.msi)**
-- **[下载 TimeQuest 4.0.1（NSIS EXE）](https://github.com/Ximencuishui/TimeQuest/releases/download/v4.0.1/TimeQuest_4.0.1_x64-setup.exe)**
+- **[下载 TimeQuest 4.1.0（MSI）](https://github.com/Ximencuishui/TimeQuest/releases/download/v4.1.0/TimeQuest_4.1.0_x64_zh-CN.msi)**
+- **[下载 TimeQuest 4.1.0（NSIS EXE）](https://github.com/Ximencuishui/TimeQuest/releases/download/v4.1.0/TimeQuest_4.1.0_x64-setup.exe)**
 
 Windows 11 与 Win10 1803+ 已内置 WebView2；更早或未安装的机器，安装时需要联网下载 WebView2 引导程序，应用运行本身不联网。数据写在本机 `timequest.db`，不注册账号。
 

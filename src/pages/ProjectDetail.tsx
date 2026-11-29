@@ -408,6 +408,11 @@ function TaskRow({
         <span className={`flex-1 text-sm ${done ? "text-ink-muted line-through" : "text-ink"}`}>
           {task.title}
         </span>
+        {task.start_date || task.due_date ? (
+          <span className="text-[11px] text-violet-300/80">
+            {task.start_date ?? "—"} → {task.due_date ?? "—"}
+          </span>
+        ) : null}
         {task.total_minutes > 0 ? (
           <span className="text-xs text-ink-muted">{formatMinutes(task.total_minutes)}</span>
         ) : null}

@@ -54,6 +54,7 @@ describe("侧边栏分组导航", () => {
       "成绩",
       "看板",
       "项目",
+      "工作台",
       "便签",
       "工具箱",
     ]);
@@ -64,6 +65,7 @@ describe("侧边栏分组导航", () => {
       "/scores",
       "/",
       "/projects",
+      "/projects/workbench",
       "/notes",
       "/toolbox",
     ]);

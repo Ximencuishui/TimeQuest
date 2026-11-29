@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGanttSegments,
+  buildProjectGanttRows,
   collectPlanTags,
   computeGanttBounds,
   emptyPlanFilter,
@@ -10,7 +11,7 @@ import {
   taskMatchesRound,
   toggleFilterValue,
 } from "../planViews";
-import type { Task, TaskSession } from "../../types";
+import type { Project, ProjectTask, Task, TaskSession } from "../../types";
 
 function task(overrides: Partial<Task> = {}): Task {
   return {
@@ -163,6 +164,98 @@ describe("总计划甘特段", () => {
     expect(bounds.start <= "2026-03-05").toBe(true);
     expect(bounds.end >= "2026-03-10").toBe(true);
     expect(bounds.totalDays).toBeGreaterThan(0);
+  });
+});
+
+describe("总计划项目行", () => {
+  function project(overrides: Partial<Project> = {}): Project {
+    return {
+      id: 7,
+      name: "投产验收",
+      description: null,
+      color: "#5ecb9a",
+      archived: 0,
+      created_at: "2026-11-01 10:00:00",
+      updated_at: "2026-11-01 10:00:00",
+      total_minutes: 0,
+      task_count: 3,
+      done_task_count: 0,
+      ...overrides,
+    };
+  }
+
+  function projectTask(overrides: Partial<ProjectTask> = {}): ProjectTask {
+    return {
+      id: 11,
+      project_id: 7,
+      phase: 1,
+      title: "全量测试回归",
+      status: "planned",
+      owner: null,
+      start_date: null,
+      due_date: null,
+      created_at: "2026-11-01 10:00:00",
+      updated_at: "2026-11-01 10:00:00",
+      completed_at: null,
+      total_minutes: 0,
+      note_count: 0,
+      ...overrides,
+    };
+  }
+
+  it("plan_project_rows_skip_undated_and_fill_single_side", () => {
+    const rows = buildProjectGanttRows(
+      [project()],
+      [
+        projectTask({ id: 1 }),
+        projectTask({ id: 2, phase: 2, title: "只填开始", start_date: "2026-12-01" }),
+        projectTask({
+          id: 3,
+          phase: 3,
+          title: "两侧都填",
+          start_date: "2026-12-03",
+          due_date: "2026-12-06",
+          status: "in_progress",
+        }),
+      ],
+    );
+
+    expect(rows.map((row) => row.id)).toEqual([2, 3]);
+    expect(rows[0].start).toBe("2026-12-01");
+    expect(rows[0].end).toBe("2026-12-01");
+    expect(rows[0].title).toBe("阶段 2 · 只填开始");
+    expect(rows[0].projectName).toBe("投产验收");
+    expect(rows[0].color).toBe("#5ecb9a");
+    expect(rows[1].status).toBe("in_progress");
+    expect(rows[1].end).toBe("2026-12-06");
+  });
+
+  it("plan_project_rows_treat_empty_date_strings_as_missing", () => {
+    const rows = buildProjectGanttRows(
+      [project()],
+      [
+        projectTask({ id: 1, start_date: "", due_date: "" }),
+        projectTask({ id: 2, start_date: "", due_date: "2026-12-06" }),
+      ],
+    );
+
+    expect(rows.map((row) => row.id)).toEqual([2]);
+    expect(rows[0].start).toBe("2026-12-06");
+    expect(rows[0].end).toBe("2026-12-06");
+  });
+
+  it("plan_project_dates_extend_gantt_bounds_without_touching_old_behaviour", () => {
+    const rows = buildProjectGanttRows(
+      [project()],
+      [projectTask({ start_date: "2027-01-02", due_date: "2027-01-09" })],
+    );
+    const sessions = [session({ date: "2026-03-10" })];
+
+    const withProjects = computeGanttBounds(sessions, "2026-03-05", rows);
+    expect(withProjects.end >= "2027-01-12").toBe(true);
+
+    const without = computeGanttBounds(sessions, "2026-03-05");
+    expect(without.end < "2027-01-01").toBe(true);
   });
 });
 

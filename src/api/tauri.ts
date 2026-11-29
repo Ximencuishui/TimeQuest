@@ -31,6 +31,7 @@ import type {
   PluginOptionValue,
   PresetDurationShiftResult,
   Project,
+  ProjectRecord,
   ProjectTask,
   ProjectTaskNote,
   ProjectTimeRow,
@@ -248,10 +249,20 @@ export const api = {
     projectId: number;
     phase: number;
     title: string;
+    owner?: string | null;
+    startDate?: string | null;
+    dueDate?: string | null;
   }) => invoke<ProjectTask>("create_project_task", { payload }),
   updateProjectTask: (
     id: number,
-    payload: { phase?: number; title?: string; status?: string },
+    payload: {
+      phase?: number;
+      title?: string;
+      status?: string;
+      owner?: string;
+      startDate?: string;
+      dueDate?: string;
+    },
   ) => invoke<ProjectTask>("update_project_task", { id, payload }),
   deleteProjectTask: (id: number) => invoke<void>("delete_project_task", { id }),
   listTaskNotes: (taskId: number) =>
@@ -266,6 +277,40 @@ export const api = {
       from: from ?? null,
       to: to ?? null,
     }),
+
+  // 项目工作台：筛选 / 记录详情
+  filterProjectTasks: (
+    projectId: number,
+    filters: { status?: string | null; owner?: string | null; keyword?: string | null },
+  ) =>
+    invoke<ProjectTask[]>("filter_project_tasks", {
+      projectId,
+      status: filters.status ?? null,
+      owner: filters.owner ?? null,
+      keyword: filters.keyword ?? null,
+    }),
+  listProjectRecords: (
+    projectId: number,
+    includeArchived = false,
+    from?: string | null,
+    to?: string | null,
+  ) =>
+    invoke<ProjectRecord[]>("list_project_records", {
+      projectId,
+      includeArchived,
+      from: from ?? null,
+      to: to ?? null,
+    }),
+  createProjectRecord: (taskId: number, content: string, recordDate?: string | null) =>
+    invoke<ProjectRecord>("create_project_record", {
+      taskId,
+      content,
+      recordDate: recordDate ?? null,
+    }),
+  updateProjectRecord: (id: number, content: string, recordDate?: string | null) =>
+    invoke<ProjectRecord>("update_project_record", { id, content, recordDate: recordDate ?? null }),
+  archiveProjectRecord: (id: number, archived: boolean) =>
+    invoke<ProjectRecord>("archive_project_record", { id, archived }),
 
   // mistakes
   listMistakes: () => invoke<Mistake[]>("list_mistakes"),

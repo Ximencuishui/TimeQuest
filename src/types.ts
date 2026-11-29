@@ -827,6 +827,12 @@ export type ProjectTask = {
   phase: number;
   title: string;
   status: "planned" | "in_progress" | "done" | string;
+  /** 负责人，空表示未分配。 */
+  owner: string | null;
+  /** 计划开始日（`YYYY-MM-DD`）；空表示还没排期。 */
+  start_date: string | null;
+  /** 计划截止日（`YYYY-MM-DD`）；空表示还没排期。 */
+  due_date: string | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -835,11 +841,27 @@ export type ProjectTask = {
   note_count: number;
 };
 
-/** 任务进展过程中的一条说明 / 备忘。 */
+/** 项目记录：某任务在某天的一条进展说明，可归档。 */
 export type ProjectTaskNote = {
   id: number;
   task_id: number;
   content: string;
+  record_date: string | null;
+  archived: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** 跨任务的项目记录视图，带所属项目与任务标题。 */
+export type ProjectRecord = {
+  id: number;
+  task_id: number;
+  project_id: number;
+  task_title: string;
+  content: string;
+  /** 已用创建日兜底，始终是 YYYY-MM-DD。 */
+  record_date: string;
+  archived: number;
   created_at: string;
   updated_at: string;
 };

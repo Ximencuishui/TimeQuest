@@ -648,6 +648,12 @@ pub struct ProjectTask {
     pub title: String,
     /// `planned` / `in_progress` / `done`。
     pub status: String,
+    /// 负责人（开放字符串，空表示未分配）。
+    pub owner: Option<String>,
+    /// 计划开始日（`YYYY-MM-DD`）；空表示还没排期。
+    pub start_date: Option<String>,
+    /// 计划截止日（`YYYY-MM-DD`）；空表示还没排期。
+    pub due_date: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub completed_at: Option<String>,
@@ -662,6 +668,11 @@ pub struct CreateProjectTaskPayload {
     pub project_id: i64,
     pub phase: i64,
     pub title: String,
+    pub owner: Option<String>,
+    /// 空串等同不填。
+    pub start_date: Option<String>,
+    /// 空串等同不填。
+    pub due_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -670,14 +681,37 @@ pub struct UpdateProjectTaskPayload {
     pub phase: Option<i64>,
     pub title: Option<String>,
     pub status: Option<String>,
+    /// `None` = 不改；`Some("")` = 清空负责人。
+    pub owner: Option<String>,
+    /// `None` = 不改；`Some("")` = 清空计划日期。
+    pub start_date: Option<String>,
+    /// `None` = 不改；`Some("")` = 清空计划日期。
+    pub due_date: Option<String>,
 }
 
-/// 任务进展过程中的一条说明 / 备忘。只有新增和删除，编辑走「删了重写」。
+/// 任务进展过程中的一条项目记录：发生日期 + 内容，可归档。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectTaskNote {
     pub id: i64,
     pub task_id: i64,
     pub content: String,
+    /// 业务日期 `YYYY-MM-DD`；老数据为空，查询时用创建日兜底。
+    pub record_date: Option<String>,
+    pub archived: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 跨任务的项目记录视图：带上所属项目与任务标题，供工作台右栏直接展示。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectRecord {
+    pub id: i64,
+    pub task_id: i64,
+    pub project_id: i64,
+    pub task_title: String,
+    pub content: String,
+    pub record_date: String,
+    pub archived: i64,
     pub created_at: String,
     pub updated_at: String,
 }

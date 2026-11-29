@@ -59,10 +59,12 @@ pub use commands::presets::{
 };
 pub use commands::profile::{get_user_profile_impl, update_user_profile_impl};
 pub use commands::projects::{
-    create_project_impl, create_project_task_impl, create_task_note_impl,
-    delete_project_impl, delete_project_task_impl, delete_task_note_impl,
-    list_project_logs_impl, list_project_tasks_impl, list_projects_impl, list_task_notes_impl,
-    project_time_totals_impl, update_project_impl, update_project_task_impl,
+    archive_project_record_impl, create_project_impl, create_project_record_impl,
+    create_project_task_impl, create_task_note_impl, delete_project_impl,
+    delete_project_task_impl, delete_task_note_impl, filter_project_tasks_impl,
+    list_project_logs_impl, list_project_records_impl, list_project_tasks_impl,
+    list_projects_impl, list_task_notes_impl, project_time_totals_impl,
+    update_project_impl, update_project_record_impl, update_project_task_impl,
 };
 pub use commands::sessions::{
     complete_session_impl, create_session_impl, delete_session_impl,
@@ -104,7 +106,8 @@ pub use models::{
     CompleteSessionResult, CompletionRate, CreateExamSessionPayload, CreateLogPayload,
     CreateMistakePayload, CreateProjectPayload, CreateProjectTaskPayload, DailyUnitsRow, ExamScore,
     ExamScoreInput, ExamSession, ExamSessionWithScores, Goal, MethodShareRow, Mistake,
-    PlanVsActualRow, Project, ProjectTask, ProjectTaskNote, ProjectTimeRow, RemainderSchedule,
+    PlanVsActualRow, Project, ProjectRecord, ProjectTask, ProjectTaskNote, ProjectTimeRow,
+    RemainderSchedule,
     Subject, SubjectTargets, TagTypeRow, Task, TaskProgress, TaskSession, TopicMistake,
     TopicMistakes, Track, UpdateMistakePayload, UpdateNotePayload, UpdateProjectPayload,
     UpdateProjectTaskPayload, UpdateTaskPayload, UpsertGoalPayload, UpsertSubjectPayload,
@@ -280,6 +283,11 @@ pub fn run() {
             commands::list_task_notes,
             commands::create_task_note,
             commands::delete_task_note,
+            commands::filter_project_tasks,
+            commands::list_project_records,
+            commands::create_project_record,
+            commands::update_project_record,
+            commands::archive_project_record,
             commands::list_project_logs,
             commands::project_time_totals,
             commands::list_plugins,

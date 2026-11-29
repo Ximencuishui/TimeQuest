@@ -1,6 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
 import { parseLocalDate } from "./calendar";
-import type { Task, TaskSession } from "../types";
+import type { Project, ProjectTask, Task, TaskSession } from "../types";
 
 /**
  * 总计划页的筛选状态。
@@ -214,16 +214,66 @@ function shiftIsoDate(iso: string, deltaDays: number): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/** 甘特图横轴的范围：至少覆盖今天前后各一段。 */
+/** 总计划甘特图里的项目行：一条阶段任务，日期来自工作台的计划时间。 */
+export type ProjectGanttRow = {
+  id: number;
+  title: string;
+  projectName: string;
+  color: string | null;
+  /** `YYYY-MM-DD`，两侧都已兜底保证非空。 */
+  start: string;
+  end: string;
+  status: "planned" | "in_progress" | "done";
+};
+
+/**
+ * 把工作台的阶段任务压成甘特行。没填计划日期的不进视图；
+ * 只填一侧时另一侧取同一天，画成一天长的条。
+ */
+export function buildProjectGanttRows(
+  projects: Project[],
+  tasks: ProjectTask[],
+): ProjectGanttRow[] {
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  return tasks
+    .filter((task) => task.start_date?.trim() || task.due_date?.trim())
+    .map((task): ProjectGanttRow => {
+      // 老备份可能把空串写进日期列，按未填处理，别让甘特算出 NaN 宽度。
+      const start = task.start_date?.trim() || null;
+      const due = task.due_date?.trim() || null;
+      const project = byId.get(task.project_id);
+      const status: ProjectGanttRow["status"] =
+        task.status === "done" || task.status === "in_progress"
+          ? task.status
+          : "planned";
+      return {
+        id: task.id,
+        title: `阶段 ${task.phase} · ${task.title}`,
+        projectName: project?.name ?? "未归项目",
+        color: project?.color ?? null,
+        start: start ?? due ?? "",
+        end: due ?? start ?? "",
+        status,
+      };
+    })
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** 甘特图横轴的范围：至少覆盖今天前后各一段。项目行也参与，避免条画到轴外。 */
 export function computeGanttBounds(
   sessions: TaskSession[],
   today: string,
+  projectRows: ProjectGanttRow[] = [],
 ): GanttBounds {
   let min = today;
   let max = today;
   for (const session of sessions) {
     if (session.date < min) min = session.date;
     if (session.date > max) max = session.date;
+  }
+  for (const row of projectRows) {
+    if (row.start < min) min = row.start;
+    if (row.end > max) max = row.end;
   }
   const start = shiftIsoDate(min, -3);
   const end = shiftIsoDate(max, 3);

@@ -4,6 +4,7 @@ import {
   buildGanttSegments,
   computeGanttBounds,
   ganttRatio,
+  type ProjectGanttRow,
 } from "../lib/planViews";
 import type { Task, TaskSession } from "../types";
 import { EmptyPlan } from "./PlanCalendarView";
@@ -12,6 +13,8 @@ type Props = {
   tasks: Task[];
   sessions: TaskSession[];
   today: string;
+  /** 来自工作台的阶段任务计划时间，和学科排期共用一根时间轴。 */
+  projectRows: ProjectGanttRow[];
 };
 
 const LABEL_WIDTH = "w-40";
@@ -21,10 +24,10 @@ const LABEL_WIDTH = "w-40";
  *
  * 横轴是日期，条是排期：实心 = 已完成，浅色 = 待完成，灰红 = 已错过。
  */
-export function PlanGanttView({ tasks, sessions, today }: Props) {
+export function PlanGanttView({ tasks, sessions, today, projectRows }: Props) {
   const bounds = useMemo(
-    () => computeGanttBounds(sessions, today),
-    [sessions, today],
+    () => computeGanttBounds(sessions, today, projectRows),
+    [sessions, today, projectRows],
   );
 
   const sessionsByTask = useMemo(() => {
@@ -52,7 +55,7 @@ export function PlanGanttView({ tasks, sessions, today }: Props) {
     return result;
   }, [bounds]);
 
-  if (tasks.length === 0) {
+  if (tasks.length === 0 && projectRows.length === 0) {
     return <EmptyPlan text="当前筛选下没有任务，换个标签或先建一条主线。" />;
   }
 
@@ -70,6 +73,10 @@ export function PlanGanttView({ tasks, sessions, today }: Props) {
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-4 rounded-sm bg-rose-500/50" />已错过
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-4 rounded-sm border border-violet-400/60 bg-violet-400/25" />
+          项目阶段
         </span>
         <span className="ml-auto">
           {bounds.start} → {bounds.end}
@@ -160,6 +167,61 @@ export function PlanGanttView({ tasks, sessions, today }: Props) {
                       />
                     );
                   })}
+                </div>
+              </div>
+            );
+          })}
+
+          {projectRows.length > 0 ? (
+            <div className="flex border-b border-white/5 bg-white/[0.02]">
+              <div className={`${LABEL_WIDTH} shrink-0 px-3 py-1.5 text-[11px] font-semibold text-violet-300`}>
+                项目阶段
+              </div>
+              <div className="flex-1 px-2 py-1.5 text-[10px] text-ink-muted">
+                来自项目工作台的计划时间
+              </div>
+            </div>
+          ) : null}
+
+          {projectRows.map((row) => {
+            const left = ganttRatio(row.start, bounds);
+            const right = ganttRatio(row.end, bounds);
+            const width = Math.max(0.02, right - left);
+            return (
+              <div
+                key={`project-${row.id}`}
+                data-testid={`plan-gantt-project-row-${row.id}`}
+                className="flex border-b border-white/5 last:border-b-0"
+              >
+                <div className={`${LABEL_WIDTH} shrink-0 px-3 py-2`}>
+                  <p className="truncate text-xs text-ink" title={row.title}>{row.title}</p>
+                  <p className="mt-1 flex items-center gap-1 truncate text-[10px] text-violet-300/80">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: row.color ?? "#a78bfa" }}
+                    />
+                    {row.projectName}
+                  </p>
+                </div>
+                <div className="relative h-10 flex-1">
+                  <div
+                    className="absolute inset-y-0 w-px bg-accent/40"
+                    style={{ left: `${todayRatio * 100}%` }}
+                    aria-hidden
+                  />
+                  <span
+                    data-testid="plan-gantt-project-bar"
+                    title={`${row.start} → ${row.end}｜${row.projectName} · ${row.title}`}
+                    className={[
+                      "absolute top-2.5 h-4 rounded-sm",
+                      row.status === "done"
+                        ? "bg-violet-400"
+                        : row.status === "in_progress"
+                          ? "border border-violet-300/60 bg-violet-400/30"
+                          : "border border-violet-400/40 bg-violet-400/10",
+                    ].join(" ")}
+                    style={{ left: `${left * 100}%`, width: `${width * 100}%` }}
+                  />
                 </div>
               </div>
             );

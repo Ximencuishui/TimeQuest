@@ -20,6 +20,7 @@ import { Scores } from "./pages/Scores";
 import { Notes } from "./pages/Notes";
 import { Projects } from "./pages/Projects";
 import { ProjectDetail } from "./pages/ProjectDetail";
+import { ProjectWorkbench } from "./pages/ProjectWorkbench";
 import { Mistakes } from "./pages/Mistakes";
 import { Settings } from "./pages/Settings";
 import { Toolbox } from "./pages/Toolbox";
@@ -102,6 +103,7 @@ export default function App() {
             <Route path="scores" element={<Scores />} />
             <Route path="notes" element={<Notes />} />
             <Route path="projects" element={<Projects />} />
+            <Route path="projects/workbench" element={<ProjectWorkbench />} />
             <Route path="projects/:id" element={<ProjectDetail />} />
             <Route path="mistakes" element={<Mistakes />} />
             <Route path="toolbox" element={<Toolbox />} />

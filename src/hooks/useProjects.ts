@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/tauri";
+import { buildProjectGanttRows } from "../lib/planViews";
 
 /** 项目列表。含已归档项目时单独一个 key，避免两种视图互相顶掉缓存。 */
 export function useProjects(includeArchived = false) {
@@ -9,10 +10,26 @@ export function useProjects(includeArchived = false) {
   });
 }
 
+/** 总计划甘特图的项目行：复用项目列表与阶段任务两个现有命令，不另开后端接口。 */
+export function useProjectGanttRows(enabled = true) {
+  return useQuery({
+    queryKey: ["projectGanttRows"],
+    enabled,
+    queryFn: async () => {
+      const projects = await api.listProjects(false);
+      const groups = await Promise.all(
+        projects.map((project) => api.listProjectTasks(project.id)),
+      );
+      return buildProjectGanttRows(projects, groups.flat());
+    },
+  });
+}
+
 export function useProjectMutations() {
   const qc = useQueryClient();
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["projects"] });
+    void qc.invalidateQueries({ queryKey: ["projectGanttRows"] });
     void qc.invalidateQueries({ queryKey: ["projectTimeTotals"] });
   };
 
@@ -60,12 +77,26 @@ export function useProjectTaskMutations(projectId: number) {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["projectTasks", projectId] });
     void qc.invalidateQueries({ queryKey: ["projects"] });
+    void qc.invalidateQueries({ queryKey: ["projectGanttRows"] });
   };
 
   return {
     create: useMutation({
-      mutationFn: (payload: { phase: number; title: string }) =>
-        api.createProjectTask({ projectId, phase: payload.phase, title: payload.title }),
+      mutationFn: (payload: {
+        phase: number;
+        title: string;
+        owner?: string;
+        startDate?: string | null;
+        dueDate?: string | null;
+      }) =>
+        api.createProjectTask({
+          projectId,
+          phase: payload.phase,
+          title: payload.title,
+          owner: payload.owner,
+          startDate: payload.startDate,
+          dueDate: payload.dueDate,
+        }),
       onSuccess: invalidate,
     }),
     update: useMutation({
@@ -74,7 +105,14 @@ export function useProjectTaskMutations(projectId: number) {
         payload,
       }: {
         id: number;
-        payload: { phase?: number; title?: string; status?: string };
+        payload: {
+          phase?: number;
+          title?: string;
+          status?: string;
+          owner?: string;
+          startDate?: string;
+          dueDate?: string;
+        };
       }) => api.updateProjectTask(id, payload),
       onSuccess: invalidate,
     }),
@@ -162,4 +200,60 @@ export function useProjectTimeTotals(from?: string | null, to?: string | null) {
     queryKey: ["projectTimeTotals", from ?? null, to ?? null],
     queryFn: () => api.projectTimeTotals(from, to),
   });
+}
+
+type TaskFilters = { status?: string | null; owner?: string | null; keyword?: string | null };
+
+/** 任务面板：三个筛选条件都由后端 SQL 完成，前端不拉全量再 filter。 */
+export function useFilteredProjectTasks(projectId: number, filters: TaskFilters) {
+  const { status = null, owner = null, keyword = null } = filters;
+  return useQuery({
+    queryKey: ["projectTasks", "filtered", projectId, status, owner, keyword],
+    queryFn: () => api.filterProjectTasks(projectId, { status, owner, keyword }),
+    enabled: Number.isFinite(projectId),
+  });
+}
+
+export function useProjectRecords(
+  projectId: number,
+  includeArchived = false,
+  from?: string | null,
+  to?: string | null,
+) {
+  return useQuery({
+    queryKey: ["projectRecords", projectId, includeArchived, from ?? null, to ?? null],
+    queryFn: () => api.listProjectRecords(projectId, includeArchived, from || null, to || null),
+    enabled: Number.isFinite(projectId),
+  });
+}
+
+export function useProjectRecordMutations(projectId: number) {
+  const qc = useQueryClient();
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["projectRecords", projectId] });
+    void qc.invalidateQueries({ queryKey: ["projectTasks"] });
+    void qc.invalidateQueries({ queryKey: ["projects"] });
+  };
+
+  return {
+    create: useMutation({
+      mutationFn: (input: { taskId: number; content: string; recordDate?: string | null }) =>
+        api.createProjectRecord(input.taskId, input.content, input.recordDate),
+      onSuccess: invalidate,
+    }),
+    update: useMutation({
+      mutationFn: (input: { id: number; content: string; recordDate?: string | null }) =>
+        api.updateProjectRecord(input.id, input.content, input.recordDate),
+      onSuccess: invalidate,
+    }),
+    archive: useMutation({
+      mutationFn: (input: { id: number; archived: boolean }) =>
+        api.archiveProjectRecord(input.id, input.archived),
+      onSuccess: invalidate,
+    }),
+    remove: useMutation({
+      mutationFn: (id: number) => api.deleteTaskNote(id),
+      onSuccess: invalidate,
+    }),
+  };
 }

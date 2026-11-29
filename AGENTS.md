@@ -581,7 +581,7 @@
 | a_pack_needs_both_files_to_count_as_downloaded | 学科包缓存两个文件齐了才算「已下载」，缺一个不算 | `src-tauri/tests/knowledge_graph_test.rs` |
 | slicing_the_builtin_pack_matches_the_manifest_count | 切片结果与清单承诺的点数对得上 | `src-tauri/tests/knowledge_graph_test.rs` |
 | layout_groups_navigation_into_plan_review_and_tools | 侧边栏三个分组标题可见：计划 / 复盘 / 工具；不再有「设置」分组 | `src/components/__tests__/layout_nav_groups.test.tsx` |
-| layout_renames_and_reorders_the_navigation_entries | 导航区 8 个入口顺序与文案为 总计划 / 今日任务 / 统计 / 成绩 / 看板 / 项目 / 便签 / 工具箱；href 全部不变；旧文案「任务」消失 | `src/components/__tests__/layout_nav_groups.test.tsx` |
+| layout_renames_and_reorders_the_navigation_entries | 导航区 9 个入口顺序与文案为 总计划 / 今日任务 / 统计 / 成绩 / 看板 / 项目 / 工作台 / 便签 / 工具箱；工作台 href 为 `/projects/workbench`；旧文案「任务」消失 | `src/components/__tests__/layout_nav_groups.test.tsx` |
 | layout_marks_the_current_page_in_the_navigation | 当前页项带 `bg-accent/15` 选中态，且只有一个 | `src/components/__tests__/layout_nav_groups.test.tsx` |
 | layout_opens_settings_from_the_profile_avatar | 设置入口改为侧边栏底部头像（`/settings`）；导航区与窄屏底栏都没有「设置」项，全局只有桌面头像 + 窄屏顶栏头像两个入口 | `src/components/__tests__/layout_nav_groups.test.tsx` |
 | project_crud_aggregates_and_phase_tasks | 项目名 trim、工时/任务汇总由 SQL 算；阶段任务按 phase 排序且只统计自己的流水；完成后 `done_task_count` 跟进；归档默认隐藏、显式可见 | `src-tauri/tests/projects_test.rs` |
@@ -595,6 +595,22 @@
 | projects_page_passes_include_archived_flag_to_backend | 勾选「显示已归档」后调 `list_projects { includeArchived: true }` | `src/pages/__tests__/projects_page.test.tsx` |
 | project_detail_cycles_task_status_with_camel_case_payload | 点状态按钮调 `update_project_task { id, payload: { status } }`，参数名走 camelCase | `src/pages/__tests__/project_detail.test.tsx` |
 | project_detail_logs_time_with_project_and_task_ownership | 记工时调 `create_log`，payload 带 `durationMin` / `projectId` / `projectTaskId` | `src/pages/__tests__/project_detail.test.tsx` |
+| workbench_task_filters_by_status_owner_and_keyword | 任务面板按状态 / 负责人 / 标题关键字「且」筛选；owner 空串表示只看未分配；非法状态拒绝 | `src-tauri/tests/project_workbench_test.rs` |
+| workbench_records_keep_date_content_and_archive_state | 项目记录按 `YYYY-MM-DD` 落库并按日期倒序；日期闭区间筛选；归档后默认隐藏、开关可找回、可恢复 | `src-tauri/tests/project_workbench_test.rs` |
+| workbench_records_reject_bad_date_and_follow_task_deletion | 非补零日期拒绝且不写库；空日期用创建日兜底；删任务时记录级联清除 | `src-tauri/tests/project_workbench_test.rs` |
+| workbench_export_import_preserves_owner_date_and_archive | 负责人 / 记录日期 / 归档状态在 JSON 导出导入后保真 | `src-tauri/tests/project_workbench_test.rs` |
+| project_task_dates_default_to_null_and_round_trip_through_create | 老任务两列 NULL；建任务时写入计划起止日期并原样读回 | `src-tauri/tests/project_schedule_test.rs` |
+| project_task_dates_reject_loose_format_and_inverted_range | 非补零日期与开始晚于截止都拒绝，且不留下半成品行 | `src-tauri/tests/project_schedule_test.rs` |
+| update_project_task_dates_keeps_the_other_side_and_allows_clear | 只改一侧保留另一侧；空串清空；合并后倒挂校验失败不落库 | `src-tauri/tests/project_schedule_test.rs` |
+| export_import_round_trip_preserves_project_task_dates | 阶段任务的计划起止日期随备份导出导入完整往返 | `src-tauri/tests/project_schedule_test.rs` |
+| legacy_inverted_dates_do_not_block_status_only_updates | 老备份留下的倒挂日期不阻塞「只改状态 / 标题」；显式改日期时仍拒绝倒挂 | `src-tauri/tests/project_schedule_test.rs` |
+| workbench_renders_three_panels_with_backend_data | 项目列表 / 任务面板 / 记录详情三栏渲染后端数据 | `src/pages/__tests__/project_workbench.test.tsx` |
+| workbench_task_filter_passes_four_params_to_backend | 状态 / 负责人 / 关键字筛选调用 `filter_project_tasks` 并带 projectId + 三条件 | `src/pages/__tests__/project_workbench.test.tsx` |
+| workbench_unassigned_filter_sends_empty_owner_sentinel | 「未分配」用 owner 空串作哨兵传给后端 | `src/pages/__tests__/project_workbench.test.tsx` |
+| workbench_status_badge_advances_task_status | 点状态徽章调 `update_project_task` 推进到下一状态 | `src/pages/__tests__/project_workbench.test.tsx` |
+| workbench_record_archive_calls_backend | 记录归档按钮调 `archive_project_record` | `src/pages/__tests__/project_workbench.test.tsx` |
+| workbench_record_date_range_reaches_backend | 记录日期闭区间筛选经 `list_project_records` 传到后端 | `src/pages/__tests__/project_workbench.test.tsx` |
+| workbench_task_save_invalidates_the_plan_gantt_cache | 工作台直接调 api 保存任务后显式失效 `projectGanttRows`，总计划甘特不会显示旧数据 | `src/pages/__tests__/project_workbench.test.tsx` |
 | plan_filter_bar_shows_subject_textbook_and_round_tags | 学科 / 课本 / 轮次标签都渲染，轮次文案「第N轮」；组件里不出现 checkbox | `src/components/__tests__/plan_filter_bar.test.tsx` |
 | plan_filter_bar_toggles_a_tag_on_and_off | 点标签回调带上该维度的值 | `src/components/__tests__/plan_filter_bar.test.tsx` |
 | plan_filter_bar_marks_the_selected_tags | 选中标签 `aria-pressed="true"`，未选中为 `false` | `src/components/__tests__/plan_filter_bar.test.tsx` |
@@ -606,6 +622,11 @@
 | plan_sessions_of_tasks_keeps_only_the_kept_tasks | 只留下属于命中任务的排期 | `src/lib/__tests__/planViews.test.ts` |
 | plan_gantt_merges_consecutive_days_and_splits_gaps | 同日合并、相邻日接成一段、中间断档就断开 | `src/lib/__tests__/planViews.test.ts` |
 | plan_gantt_bounds_cover_today_and_every_session | 横轴范围覆盖今天与所有排期，前后各留 3 天 | `src/lib/__tests__/planViews.test.ts` |
+| plan_project_rows_skip_undated_and_fill_single_side | 没填计划日期的阶段任务不进甘特；只填一侧时另一侧取同一天；项目名/色/状态带过来 | `src/lib/__tests__/planViews.test.ts` |
+| plan_project_rows_treat_empty_date_strings_as_missing | 老备份的空串日期按未填处理，只填截止日时画成一天长的条 | `src/lib/__tests__/planViews.test.ts` |
+| plan_project_dates_extend_gantt_bounds_without_touching_old_behaviour | 项目日期撑开横轴；不传项目行时横轴行为不变 | `src/lib/__tests__/planViews.test.ts` |
+| plan_gantt_renders_project_rows_even_without_study_tasks | 没有学科任务时甘特仍渲染项目分组行与条，不显示空态 | `src/components/__tests__/plan_gantt_view.test.tsx` |
+| plan_gantt_stays_empty_with_no_tasks_and_no_project_rows | 两边都没数据时维持原空态文案 | `src/components/__tests__/plan_gantt_view.test.tsx` |
 | plan_fishbone_groups_by_subject_then_textbook | 学科 → 课本 → 任务三级分组，任务多的学科排前面 | `src/lib/__tests__/planViews.test.ts` |
 | plan_fishbone_falls_back_to_unlabeled_groups | 无学科 / 课本时落「未分科」「未指定课本」 | `src/lib/__tests__/planViews.test.ts` |
 | tasks_page_switches_between_the_five_plan_views | 列表 / 网格 / 日历 / 甘特 / 鱼骨五视图互切，标题为「总计划」 | `src/pages/Tasks/__tests__/plan_views.test.tsx` |

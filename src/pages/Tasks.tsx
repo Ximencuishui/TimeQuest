@@ -10,6 +10,7 @@ import { TaskListView } from "../components/TaskListView";
 import { TaskFormModal, type TaskFormValues } from "../components/TaskFormModal";
 import { TextbookImportWizard } from "../components/TextbookImportWizard";
 import { useCurrentTime } from "../hooks/useCurrentTime";
+import { useProjectGanttRows } from "../hooks/useProjects";
 import { useSessionsInRange } from "../hooks/useSessions";
 import { useTaskMutations, useTasks } from "../hooks/useTasks";
 import { toIsoDate } from "../lib/calendar";
@@ -40,6 +41,8 @@ export function Tasks() {
   const today = toIsoDate(now);
   const taskView = useUiStore((s) => s.taskView);
   const setTaskView = useUiStore((s) => s.setTaskView);
+  // 项目阶段任务只在甘特视图出现，不参与学科/课本/轮次筛选。
+  const { data: projectGanttRows = [] } = useProjectGanttRows(taskView === "gantt");
   const { create, archive } = useTaskMutations();
   const [open, setOpen] = useState(false);
   const [knowledgeTask, setKnowledgeTask] = useState<KnowledgeTask | null>(null);
@@ -219,6 +222,7 @@ export function Tasks() {
           tasks={planTasks}
           sessions={filteredSessions}
           today={today}
+          projectRows={projectGanttRows}
         />
       ) : (
         <PlanFishboneView tasks={planTasks} />
