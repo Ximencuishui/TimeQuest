@@ -2294,3 +2294,124 @@ async fn export_round_trip_preserves_the_recycle_bin_state() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+/// 项目三张表和工时归口列必须跟着备份完整往返；点名校验拒绝脏归口且整单回滚。
+#[tokio::test]
+async fn project_export_import_round_trip_preserves_projects_and_log_ownership() {
+    let (path, conn) = open_rusqlite_migrated().await;
+    conn.execute_batch(
+        r#"
+        INSERT INTO projects (id, name, description, color, archived, created_at, updated_at)
+          VALUES (1, '网站重构', '说明', '#7c9cff', 0, '2026-11-01 10:00:00', '2026-11-02 10:00:00');
+        INSERT INTO project_tasks (id, project_id, phase, title, status, created_at, updated_at, completed_at)
+          VALUES (1, 1, 2, '前端开发', 'done', '2026-11-01 10:00:00', '2026-11-02 10:00:00', '2026-11-02 09:00:00');
+        INSERT INTO project_task_notes (id, task_id, content, created_at, updated_at)
+          VALUES (1, 1, '接口字段已确认', '2026-11-01 11:00:00', '2026-11-01 11:00:00');
+        INSERT INTO actual_logs (id, date, duration_min, tag_type, project_id, project_task_id, created_at)
+          VALUES (1, '2026-11-02', 90, 'other', 1, 1, '2026-11-02 10:00:00');
+        "#,
+    )
+    .expect("seed project dataset");
+
+    let payload_str = export_json_impl(&conn).expect("export");
+    let payload: Value = serde_json::from_str(&payload_str).expect("parse export");
+    assert_eq!(payload["projects"][0]["name"].as_str(), Some("网站重构"));
+    assert_eq!(
+        payload["project_tasks"][0]["completed_at"].as_str(),
+        Some("2026-11-02 09:00:00")
+    );
+    assert_eq!(
+        payload["project_task_notes"][0]["content"].as_str(),
+        Some("接口字段已确认")
+    );
+    assert_eq!(payload["actual_logs"][0]["project_id"].as_i64(), Some(1));
+    assert_eq!(payload["actual_logs"][0]["project_task_id"].as_i64(), Some(1));
+
+    // 模拟换机：清掉本地数据后导入。
+    conn.execute_batch(
+        "DELETE FROM actual_logs; DELETE FROM project_task_notes; DELETE FROM project_tasks; DELETE FROM projects;",
+    )
+    .expect("clear local project data");
+    import_json_impl(&conn, &payload_str).expect("import project dataset");
+
+    let restored: (String, String, String, i64, i64, Option<i64>, Option<i64>) = conn
+        .query_row(
+            "SELECT p.name, t.title, n.content, t.phase, l.duration_min, l.project_id, l.project_task_id
+             FROM actual_logs l
+             JOIN projects p ON p.id = l.project_id
+             JOIN project_tasks t ON t.id = l.project_task_id
+             JOIN project_task_notes n ON n.task_id = t.id",
+            [],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            },
+        )
+        .expect("restored joined row");
+    assert_eq!(
+        restored,
+        (
+            "网站重构".to_string(),
+            "前端开发".to_string(),
+            "接口字段已确认".to_string(),
+            2,
+            90,
+            Some(1),
+            Some(1),
+        ),
+        "project rows and log ownership survive round trip"
+    );
+
+    // 脏备份：task 属于项目 1，却把工时的 project_id 写成项目 2。必须拒绝并整单回滚。
+    let mut dirty: Value = serde_json::from_str(&payload_str).expect("reparse");
+    let mut second_project = dirty["projects"][0].clone();
+    second_project["id"] = serde_json::json!(2);
+    second_project["name"] = serde_json::json!("另一个项目");
+    dirty["projects"]
+        .as_array_mut()
+        .expect("projects array")
+        .push(second_project);
+    dirty["actual_logs"][0]["project_id"] = serde_json::json!(2);
+    let err = import_json_impl(&conn, &serde_json::to_string(&dirty).expect("stringify"))
+        .expect_err("mismatched ownership rejected");
+    assert!(err.contains("belongs to project"), "err={err}");
+
+    let project_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM projects", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(
+        project_count, 1,
+        "rejected import did not add the extra project"
+    );
+    let log_owner: Option<i64> = conn
+        .query_row("SELECT project_id FROM actual_logs WHERE id=1", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(log_owner, Some(1), "rejected import did not rewrite ownership");
+
+    // 老备份没有 projects 键：不能把本机已有的项目 / 阶段任务 / 备忘清空。
+    let mut legacy: Value = serde_json::from_str(&payload_str).expect("reparse legacy");
+    {
+        let obj = legacy.as_object_mut().expect("legacy object");
+        obj.remove("projects");
+        obj.remove("project_tasks");
+        obj.remove("project_task_notes");
+    }
+    legacy["actual_logs"][0]["project_id"] = serde_json::Value::Null;
+    legacy["actual_logs"][0]["project_task_id"] = serde_json::Value::Null;
+    import_json_impl(&conn, &serde_json::to_string(&legacy).expect("stringify legacy"))
+        .expect("legacy backup imports");
+    let kept: i64 = conn
+        .query_row("SELECT COUNT(*) FROM projects", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(kept, 1, "legacy backup must not wipe existing projects");
+    assert_fk_ok(&conn);
+
+    let _ = std::fs::remove_file(&path);
+}

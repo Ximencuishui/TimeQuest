@@ -581,9 +581,20 @@
 | a_pack_needs_both_files_to_count_as_downloaded | 学科包缓存两个文件齐了才算「已下载」，缺一个不算 | `src-tauri/tests/knowledge_graph_test.rs` |
 | slicing_the_builtin_pack_matches_the_manifest_count | 切片结果与清单承诺的点数对得上 | `src-tauri/tests/knowledge_graph_test.rs` |
 | layout_groups_navigation_into_plan_review_and_tools | 侧边栏三个分组标题可见：计划 / 复盘 / 工具；不再有「设置」分组 | `src/components/__tests__/layout_nav_groups.test.tsx` |
-| layout_renames_and_reorders_the_navigation_entries | 导航区 7 个入口顺序与文案为 总计划 / 今日任务 / 统计 / 成绩 / 看板 / 便签 / 工具箱；href 全部不变；旧文案「任务」消失 | `src/components/__tests__/layout_nav_groups.test.tsx` |
+| layout_renames_and_reorders_the_navigation_entries | 导航区 8 个入口顺序与文案为 总计划 / 今日任务 / 统计 / 成绩 / 看板 / 项目 / 便签 / 工具箱；href 全部不变；旧文案「任务」消失 | `src/components/__tests__/layout_nav_groups.test.tsx` |
 | layout_marks_the_current_page_in_the_navigation | 当前页项带 `bg-accent/15` 选中态，且只有一个 | `src/components/__tests__/layout_nav_groups.test.tsx` |
 | layout_opens_settings_from_the_profile_avatar | 设置入口改为侧边栏底部头像（`/settings`）；导航区与窄屏底栏都没有「设置」项，全局只有桌面头像 + 窄屏顶栏头像两个入口 | `src/components/__tests__/layout_nav_groups.test.tsx` |
+| project_crud_aggregates_and_phase_tasks | 项目名 trim、工时/任务汇总由 SQL 算；阶段任务按 phase 排序且只统计自己的流水；完成后 `done_task_count` 跟进；归档默认隐藏、显式可见 | `src-tauri/tests/projects_test.rs` |
+| task_notes_crud_and_project_delete_cascade | 备忘 trim、可删；删任务/项目时备忘 CASCADE，工时流水保留且归口列清空 | `src-tauri/tests/projects_test.rs` |
+| log_rejects_task_from_another_project | 工时归口拒绝「task 不属于该 project」和「有 task 无 project」，拒绝后不写库 | `src-tauri/tests/projects_test.rs` |
+| project_time_totals_filter_by_inclusive_date_window | 按项目聚合工时，from/to 闭区间含边界；没流水的项目也返回 0；空窗口不做除法 | `src-tauri/tests/projects_test.rs` |
+| completed_session_logs_stay_out_of_project_totals | 高考完成路径写的工时没有项目归口，不进入任何项目汇总 | `src-tauri/tests/projects_test.rs` |
+| project_export_import_round_trip_preserves_projects_and_log_ownership | 项目/阶段任务/备忘三表与工时归口列导出后完整往返；点名校验的脏归口备份被拒绝且事务回滚 | `src-tauri/tests/export_import_test.rs` |
+| projects_page_lists_projects_with_time_and_task_progress | 列表渲染项目名/说明/工时/任务进度；顶部累计统计取 `project_time_totals` | `src/pages/__tests__/projects_page.test.tsx` |
+| projects_page_opens_create_modal_and_calls_create_project | 新建弹窗填名后调 `create_project`，payload 带 name | `src/pages/__tests__/projects_page.test.tsx` |
+| projects_page_passes_include_archived_flag_to_backend | 勾选「显示已归档」后调 `list_projects { includeArchived: true }` | `src/pages/__tests__/projects_page.test.tsx` |
+| project_detail_cycles_task_status_with_camel_case_payload | 点状态按钮调 `update_project_task { id, payload: { status } }`，参数名走 camelCase | `src/pages/__tests__/project_detail.test.tsx` |
+| project_detail_logs_time_with_project_and_task_ownership | 记工时调 `create_log`，payload 带 `durationMin` / `projectId` / `projectTaskId` | `src/pages/__tests__/project_detail.test.tsx` |
 | plan_filter_bar_shows_subject_textbook_and_round_tags | 学科 / 课本 / 轮次标签都渲染，轮次文案「第N轮」；组件里不出现 checkbox | `src/components/__tests__/plan_filter_bar.test.tsx` |
 | plan_filter_bar_toggles_a_tag_on_and_off | 点标签回调带上该维度的值 | `src/components/__tests__/plan_filter_bar.test.tsx` |
 | plan_filter_bar_marks_the_selected_tags | 选中标签 `aria-pressed="true"`，未选中为 `false` | `src/components/__tests__/plan_filter_bar.test.tsx` |
@@ -1082,12 +1093,12 @@
 
 ### 侧边栏分组导航
 
-- **分组顺序就是核心流程心智**：📌 计划（总计划 / 今日任务）→ 📊 复盘（统计 / 成绩）→ 🧩 工具（看板 / 便签 / 工具箱）→ ⚙️ 设置（设置）。看板不再当第一入口，落在工具组首位，路由 `/` 不变。
-- **路由零改动**：分组只改展示结构、文字名称与排序，`/tasks`、`/today`、`/stats`、`/scores`、`/`、`/notes`、`/toolbox`、`/settings` 全部保留，`App.tsx` 不动。
+- **分组顺序就是核心流程心智**：📌 计划（总计划 / 今日任务）→ 📊 复盘（统计 / 成绩）→ 🧩 工具（看板 / 项目 / 便签 / 工具箱）→ ⚙️ 设置（设置）。看板不再当第一入口，落在工具组首位，路由 `/` 不变。
+- **路由**：分组只改展示结构、文字名称与排序，原有 `/tasks`、`/today`、`/stats`、`/scores`、`/`、`/notes`、`/toolbox`、`/settings` 全部保留；项目功能另加 `/projects` 与 `/projects/:id`。
 - **分组标题弱化**：`text-[11px] text-ink-muted/70` 加一个 emoji，不抢子项的视线。子项沿用 `bg-accent/15 text-accent-soft` 选中态，额外画一条 2px accent 竖条（`absolute left-0`），当前页一眼可见。
 - **图标**：新增 8 个线性描边 SVG（`viewBox 0 0 24 24`、`stroke="currentColor"`、`strokeWidth 1.8`），和 `Tasks` 页原有的列表 / 网格图标同一画法，深色主题下与全局统一。
-- **窄屏**：底部 `MOBILE_NAV` 压平成同一套顺序（总计划 / 今日 / 统计 / 成绩 / 看板 / 便签 / 工具箱 / 设置）。
-- 由 `layout_groups_navigation_into_plan_review_tools_and_settings` / `layout_renames_and_reorders_the_navigation_entries` / `layout_marks_the_current_page_in_the_navigation` 锁定。
+- **窄屏**：底部 `MOBILE_NAV` 压平成同一套顺序（总计划 / 今日 / 统计 / 成绩 / 看板 / 项目 / 便签 / 工具箱）；设置走头像，不占底栏。
+- 由 `layout_groups_navigation_into_plan_review_and_tools` / `layout_renames_and_reorders_the_navigation_entries` / `layout_marks_the_current_page_in_the_navigation` 锁定。
 
 ### 总计划页视图与筛选
 

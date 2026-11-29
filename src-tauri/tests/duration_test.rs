@@ -137,6 +137,8 @@ async fn manual_log_duration_uses_time_diff_and_allows_zero() {
             method: Some("刷题".into()),
             tag_type: Some("study".into()),
             note: None,
+            project_id: None,
+            project_task_id: None,
         },
     )
     .expect("manual zero");
@@ -158,6 +160,8 @@ async fn manual_log_duration_uses_time_diff_and_allows_zero() {
             method: Some("刷题".into()),
             tag_type: Some("study".into()),
             note: None,
+            project_id: None,
+            project_task_id: None,
         },
     )
     .expect("manual 30");
@@ -219,6 +223,8 @@ async fn same_duration_two_paths_produce_different_duration_min() {
             method: Some("刷题".into()),
             tag_type: Some("study".into()),
             note: None,
+            project_id: None,
+            project_task_id: None,
         },
     )
     .unwrap();

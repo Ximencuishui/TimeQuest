@@ -18,6 +18,8 @@ import { TodayRoute } from "./pages/Today";
 import { Stats } from "./pages/Stats";
 import { Scores } from "./pages/Scores";
 import { Notes } from "./pages/Notes";
+import { Projects } from "./pages/Projects";
+import { ProjectDetail } from "./pages/ProjectDetail";
 import { Mistakes } from "./pages/Mistakes";
 import { Settings } from "./pages/Settings";
 import { Toolbox } from "./pages/Toolbox";
@@ -99,6 +101,8 @@ export default function App() {
             <Route path="stats" element={<Stats />} />
             <Route path="scores" element={<Scores />} />
             <Route path="notes" element={<Notes />} />
+            <Route path="projects" element={<Projects />} />
+            <Route path="projects/:id" element={<ProjectDetail />} />
             <Route path="mistakes" element={<Mistakes />} />
             <Route path="toolbox" element={<Toolbox />} />
             <Route path="toolbox/plugins/:pluginId" element={<PluginDetail />} />

@@ -30,6 +30,10 @@ import type {
   PluginInfo,
   PluginOptionValue,
   PresetDurationShiftResult,
+  Project,
+  ProjectTask,
+  ProjectTaskNote,
+  ProjectTimeRow,
   PresetShiftResult,
   PrerequisiteConflict,
   PrerequisiteResult,
@@ -183,6 +187,9 @@ export const api = {
     method?: string | null;
     tagType?: string;
     note?: string | null;
+    /** 归口项目 / 阶段任务；不填就是普通工时。 */
+    projectId?: number | null;
+    projectTaskId?: number | null;
   }) => invoke<ActualLog>("create_log", { payload }),
   listLogs: (from: string, to: string) =>
     invoke<ActualLog[]>("list_logs", { from, to }),
@@ -216,6 +223,49 @@ export const api = {
     },
   ) => invoke<Note>("update_note", { id, payload }),
   deleteNote: (id: number) => invoke<void>("delete_note", { id }),
+
+  // projects / 工作记录
+  listProjects: (includeArchived = false) =>
+    invoke<Project[]>("list_projects", { includeArchived }),
+  createProject: (payload: {
+    name: string;
+    description?: string | null;
+    color?: string | null;
+  }) => invoke<Project>("create_project", { payload }),
+  updateProject: (
+    id: number,
+    payload: {
+      name?: string;
+      description?: string;
+      color?: string;
+      archived?: boolean;
+    },
+  ) => invoke<Project>("update_project", { id, payload }),
+  deleteProject: (id: number) => invoke<void>("delete_project", { id }),
+  listProjectTasks: (projectId: number) =>
+    invoke<ProjectTask[]>("list_project_tasks", { projectId }),
+  createProjectTask: (payload: {
+    projectId: number;
+    phase: number;
+    title: string;
+  }) => invoke<ProjectTask>("create_project_task", { payload }),
+  updateProjectTask: (
+    id: number,
+    payload: { phase?: number; title?: string; status?: string },
+  ) => invoke<ProjectTask>("update_project_task", { id, payload }),
+  deleteProjectTask: (id: number) => invoke<void>("delete_project_task", { id }),
+  listTaskNotes: (taskId: number) =>
+    invoke<ProjectTaskNote[]>("list_task_notes", { taskId }),
+  createTaskNote: (taskId: number, content: string) =>
+    invoke<ProjectTaskNote>("create_task_note", { taskId, content }),
+  deleteTaskNote: (id: number) => invoke<void>("delete_task_note", { id }),
+  listProjectLogs: (projectId: number) =>
+    invoke<ActualLog[]>("list_project_logs", { projectId }),
+  projectTimeTotals: (from?: string | null, to?: string | null) =>
+    invoke<ProjectTimeRow[]>("project_time_totals", {
+      from: from ?? null,
+      to: to ?? null,
+    }),
 
   // mistakes
   listMistakes: () => invoke<Mistake[]>("list_mistakes"),

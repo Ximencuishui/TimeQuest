@@ -193,6 +193,37 @@ fn migrate(conn: &Connection) -> Result<(), String> {
           updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
         );
 
+        -- 项目 / 工作记录。schema 权威在 migrations/，这里给只走 open_db 的路径兜底。
+        CREATE TABLE IF NOT EXISTS projects (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          name        TEXT NOT NULL,
+          description TEXT,
+          color       TEXT,
+          archived    INTEGER NOT NULL DEFAULT 0,
+          created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+          updated_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+        );
+
+        CREATE TABLE IF NOT EXISTS project_tasks (
+          id           INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          phase        INTEGER NOT NULL DEFAULT 1 CHECK(phase >= 1),
+          title        TEXT NOT NULL,
+          status       TEXT NOT NULL DEFAULT 'planned'
+                       CHECK(status IN ('planned','in_progress','done')),
+          created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+          updated_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+          completed_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS project_task_notes (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          task_id    INTEGER NOT NULL REFERENCES project_tasks(id) ON DELETE CASCADE,
+          content    TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+        );
+
         CREATE TABLE IF NOT EXISTS user_stats (
           id               INTEGER PRIMARY KEY CHECK(id = 1),
           total_xp         INTEGER DEFAULT 0,
@@ -224,6 +255,22 @@ fn migrate(conn: &Connection) -> Result<(), String> {
     // 旧库补 deleted_at：sqlx 迁移已经加过列时这条会报「duplicate column」，
     // 忽略即可（列本来就存在，bootstrap 幂等）。
     let _ = conn.execute("ALTER TABLE tasks ADD COLUMN deleted_at TEXT", []);
+    // 同理补工时归口两列和索引；只走 open_db 的库也能跑项目相关命令。
+    let _ = conn.execute(
+        "ALTER TABLE actual_logs ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE actual_logs ADD COLUMN project_task_id INTEGER REFERENCES project_tasks(id) ON DELETE SET NULL",
+        [],
+    );
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_project_tasks_project ON project_tasks(project_id);
+         CREATE INDEX IF NOT EXISTS idx_project_task_notes_task ON project_task_notes(task_id);
+         CREATE INDEX IF NOT EXISTS idx_logs_project ON actual_logs(project_id);
+         CREATE INDEX IF NOT EXISTS idx_logs_project_task ON actual_logs(project_task_id);",
+    )
+    .map_err(|e| e.to_string())?;
 
     conn.execute_batch(
         r#"

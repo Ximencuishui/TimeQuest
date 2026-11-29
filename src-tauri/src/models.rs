@@ -153,6 +153,9 @@ pub struct ActualLog {
     pub session_id: Option<i64>,
     pub note: Option<String>,
     pub created_at: String,
+    /// 归口项目 / 阶段任务。手动补记可以两边都为空。
+    pub project_id: Option<i64>,
+    pub project_task_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,6 +169,9 @@ pub struct CreateLogPayload {
     pub method: Option<String>,
     pub tag_type: Option<String>,
     pub note: Option<String>,
+    /// 归口项目 / 阶段任务。两者独立可空，但 task 有值时 project 也应给。
+    pub project_id: Option<i64>,
+    pub project_task_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -595,4 +601,92 @@ pub struct UpsertGoalPayload {
     /// `target_score` 传 null 与「不传」同义，光靠它分不清「不改」和「清空」，
     /// 所以清空单独用一个开关表达。
     pub clear_target_score: Option<bool>,
+}
+
+// ---- 项目 / 工作记录 ----
+
+/// 一个项目（也可当工作模块用）。列表查询会带上工时与任务汇总。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Project {
+    pub id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub color: Option<String>,
+    pub archived: i64,
+    pub created_at: String,
+    pub updated_at: String,
+    /// 归到本项目下的所有工时分钟数（含未挂到具体任务的）。
+    pub total_minutes: i64,
+    pub task_count: i64,
+    pub done_task_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProjectPayload {
+    pub name: String,
+    pub description: Option<String>,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProjectPayload {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    /// 空串表示清空颜色；`None` 表示不改。
+    pub color: Option<String>,
+    pub archived: Option<bool>,
+}
+
+/// 项目下的阶段任务。`phase` 从 1 起，同一个项目内可重复（表示同一阶段多件事）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectTask {
+    pub id: i64,
+    pub project_id: i64,
+    pub phase: i64,
+    pub title: String,
+    /// `planned` / `in_progress` / `done`。
+    pub status: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub completed_at: Option<String>,
+    /// 直接挂到本任务上的工时分钟数。
+    pub total_minutes: i64,
+    pub note_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProjectTaskPayload {
+    pub project_id: i64,
+    pub phase: i64,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProjectTaskPayload {
+    pub phase: Option<i64>,
+    pub title: Option<String>,
+    pub status: Option<String>,
+}
+
+/// 任务进展过程中的一条说明 / 备忘。只有新增和删除，编辑走「删了重写」。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectTaskNote {
+    pub id: i64,
+    pub task_id: i64,
+    pub content: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 按项目聚合的工时，给统计卡片用。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectTimeRow {
+    pub project_id: i64,
+    pub project_name: String,
+    pub color: Option<String>,
+    pub duration_min: i64,
 }

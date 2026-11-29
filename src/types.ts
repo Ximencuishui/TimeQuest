@@ -55,6 +55,9 @@ export type ActualLog = {
   session_id: number | null;
   note: string | null;
   created_at: string;
+  /** 归口项目 / 阶段任务；手动补记可以两边都为空。 */
+  project_id: number | null;
+  project_task_id: number | null;
 };
 
 export type Note = {
@@ -797,4 +800,54 @@ export type PresetDurationShiftResult = {
   updated: number;
   /** 改过去会撞车、因此保持原样的场次数。 */
   conflicts: number;
+};
+
+// ---- 项目 / 工作记录 ----
+
+/** 一个项目，也可当工作模块用。汇总字段由后端 SQL 算好。 */
+export type Project = {
+  id: number;
+  name: string;
+  description: string | null;
+  /** 主题色（十六进制），空表示没设。 */
+  color: string | null;
+  archived: number;
+  created_at: string;
+  updated_at: string;
+  /** 归到本项目的工时分钟数（含未挂到具体任务的）。 */
+  total_minutes: number;
+  task_count: number;
+  done_task_count: number;
+};
+
+/** 项目下的阶段任务；phase 从 1 起，同阶段可以多件事。 */
+export type ProjectTask = {
+  id: number;
+  project_id: number;
+  phase: number;
+  title: string;
+  status: "planned" | "in_progress" | "done" | string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  /** 直接挂到本任务的工时分钟数。 */
+  total_minutes: number;
+  note_count: number;
+};
+
+/** 任务进展过程中的一条说明 / 备忘。 */
+export type ProjectTaskNote = {
+  id: number;
+  task_id: number;
+  content: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** 按项目聚合的工时。 */
+export type ProjectTimeRow = {
+  project_id: number;
+  project_name: string;
+  color: string | null;
+  duration_min: number;
 };

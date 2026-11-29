@@ -54,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
     emoji: "🧩",
     items: [
       { to: "/", label: "看板", icon: <BoardIcon />, end: true },
+      { to: "/projects", label: "项目", icon: <ProjectIcon /> },
       { to: "/notes", label: "便签", icon: <NoteIcon /> },
       { to: "/toolbox", label: "工具箱", icon: <ToolboxIcon /> },
     ],
@@ -67,6 +68,7 @@ const MOBILE_NAV = [
   { to: "/stats", label: "统计" },
   { to: "/scores", label: "成绩" },
   { to: "/", label: "看板", end: true },
+  { to: "/projects", label: "项目" },
   { to: "/notes", label: "便签" },
   { to: "/toolbox", label: "工具箱" },
 ];
@@ -222,6 +224,16 @@ function BoardIcon() {
       <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
       <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
       <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+    </svg>
+  );
+}
+
+function ProjectIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M3.5 9.5h17M9 9.5v10" />
+      <path d="M12.5 13.5h4M12.5 16.5h3" />
     </svg>
   );
 }

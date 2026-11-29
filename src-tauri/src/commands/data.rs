@@ -69,6 +69,74 @@ fn validate_actual_log_session_refs(data: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Reject `actual_logs.project_id` / `project_task_id` pointing at rows absent from the payload.
+/// `null` (unassigned log) is allowed. Runs before any write so the Err names the log.
+fn validate_actual_log_project_refs(data: &Value) -> Result<(), String> {
+    let ids = |key: &str| -> HashSet<i64> {
+        data.get(key)
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|s| s.get("id").and_then(|v| v.as_i64()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let project_ids = ids("projects");
+    // 导入也要守住 create_log_impl 的归口规则：有 task 必须有 project，且 task 属于该 project。
+    // FK 只能发现「引用不存在」，发现不了「task 挂在别的项目上」。
+    let task_owner: HashMap<i64, i64> = data
+        .get("project_tasks")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|t| {
+                    Some((t.get("id")?.as_i64()?, t.get("project_id")?.as_i64()?))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if let Some(arr) = data.get("actual_logs").and_then(|v| v.as_array()) {
+        for l in arr {
+            let log_id = l
+                .get("id")
+                .and_then(|v| v.as_i64())
+                .map(|id| id.to_string())
+                .unwrap_or_else(|| "?".into());
+            if let Some(pid) = l.get("project_id").and_then(|v| v.as_i64()) {
+                if !project_ids.contains(&pid) {
+                    return Err(format!(
+                        "actual_logs id={log_id} has dangling project_id={pid} (not in projects)"
+                    ));
+                }
+            }
+            let Some(tid) = l.get("project_task_id").and_then(|v| v.as_i64()) else {
+                continue;
+            };
+            let Some(owner) = task_owner.get(&tid) else {
+                return Err(format!(
+                    "actual_logs id={log_id} has dangling project_task_id={tid} (not in project_tasks)"
+                ));
+            };
+            match l.get("project_id").and_then(|v| v.as_i64()) {
+                None => {
+                    return Err(format!(
+                        "actual_logs id={log_id} has project_task_id={tid} without project_id"
+                    ))
+                }
+                Some(pid) if *owner != pid => {
+                    return Err(format!(
+                        "actual_logs id={log_id} project_task_id={tid} belongs to project {owner}, not {pid}"
+                    ))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Reject `user_achievements.achievement_id` missing from catalog table `achievements`.
 /// Needed because import uses `INSERT OR IGNORE`, which would also swallow FK violations.
 fn validate_user_achievement_refs(conn: &Connection, data: &Value) -> Result<(), String> {
@@ -174,7 +242,7 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
 
     let logs: Vec<Value> = {
         let mut stmt = conn
-            .prepare("SELECT id, date, start_at, end_at, duration_min, subject, method, tag_type, session_id, note, created_at FROM actual_logs")
+            .prepare("SELECT id, date, start_at, end_at, duration_min, subject, method, tag_type, session_id, note, created_at, project_id, project_task_id FROM actual_logs")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -190,6 +258,8 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
                     "session_id": r.get::<_, Option<i64>>(8)?,
                     "note": r.get::<_, Option<String>>(9)?,
                     "created_at": r.get::<_, String>(10)?,
+                    "project_id": r.get::<_, Option<i64>>(11)?,
+                    "project_task_id": r.get::<_, Option<i64>>(12)?,
                 }))
             })
             .map_err(|e| e.to_string())?
@@ -557,6 +627,68 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
         rows
     };
 
+    let projects: Vec<Value> = {
+        let mut stmt = conn
+            .prepare("SELECT id, name, description, color, archived, created_at, updated_at FROM projects ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| {
+            Ok(json!({
+                "id": r.get::<_, i64>(0)?,
+                "name": r.get::<_, String>(1)?,
+                "description": r.get::<_, Option<String>>(2)?,
+                "color": r.get::<_, Option<String>>(3)?,
+                "archived": r.get::<_, i64>(4)?,
+                "created_at": r.get::<_, String>(5)?,
+                "updated_at": r.get::<_, String>(6)?,
+            }))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+        rows
+    };
+
+    let project_tasks: Vec<Value> = {
+        let mut stmt = conn
+            .prepare("SELECT id, project_id, phase, title, status, created_at, updated_at, completed_at FROM project_tasks ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| {
+            Ok(json!({
+                "id": r.get::<_, i64>(0)?,
+                "project_id": r.get::<_, i64>(1)?,
+                "phase": r.get::<_, i64>(2)?,
+                "title": r.get::<_, String>(3)?,
+                "status": r.get::<_, String>(4)?,
+                "created_at": r.get::<_, String>(5)?,
+                "updated_at": r.get::<_, String>(6)?,
+                "completed_at": r.get::<_, Option<String>>(7)?,
+            }))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+        rows
+    };
+
+    let project_task_notes: Vec<Value> = {
+        let mut stmt = conn
+            .prepare("SELECT id, task_id, content, created_at, updated_at FROM project_task_notes ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| {
+            Ok(json!({
+                "id": r.get::<_, i64>(0)?,
+                "task_id": r.get::<_, i64>(1)?,
+                "content": r.get::<_, String>(2)?,
+                "created_at": r.get::<_, String>(3)?,
+                "updated_at": r.get::<_, String>(4)?,
+            }))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+        rows
+    };
+
     let payload = json!({
         "version": 2,
         "exported_at": chrono::Local::now().to_rfc3339(),
@@ -578,6 +710,9 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
         "task_knowledge_points": task_knowledge_points,
         "goals": goals,
         "removed_subjects": removed_subjects,
+        "projects": projects,
+        "project_tasks": project_tasks,
+        "project_task_notes": project_task_notes,
     });
     serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())
 }
@@ -588,6 +723,7 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
     let data: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     // Prefer A: reject dangling session_id before clearing / inserting (clearer Err than FK).
     validate_actual_log_session_refs(&data)?;
+    validate_actual_log_project_refs(&data)?;
     // INSERT OR IGNORE would swallow FK misses on achievement_id; reject up front like logs.
     validate_user_achievement_refs(conn, &data)?;
 
@@ -614,6 +750,17 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
             "#,
     )
     .map_err(|e| e.to_string())?;
+
+    // 老备份没有 projects 键：不能把用户当前的项目 / 阶段任务 / 备忘清空。
+    // 有键时（哪怕是空数组）按备份全量覆盖，跟其它表的导入语义一致。
+    if data.get("projects").is_some() {
+        tx.execute_batch(
+            "DELETE FROM project_task_notes;
+             DELETE FROM project_tasks;
+             DELETE FROM projects;",
+        )
+        .map_err(|e| e.to_string())?;
+    }
 
     // 删除标记要先于科目导入恢复：新库迁移会预置六科，不按标记清掉本机残留，
     // 用户主动删过的科目就会在换机恢复后复活。备份里仍带着的科目（后来又加回的）
@@ -830,11 +977,68 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
         }
     }
 
+    // 项目三张表要先于工时流水落库：actual_logs.project_id 有外键指向它们。
+    if let Some(arr) = data.get("projects").and_then(|v| v.as_array()) {
+        for p in arr {
+            tx.execute(
+                r#"INSERT INTO projects (id, name, description, color, archived, created_at, updated_at)
+                       VALUES (?1,?2,?3,?4,?5,COALESCE(?6, datetime('now','localtime')), COALESCE(?7, datetime('now','localtime')))"#,
+                params![
+                    p.get("id").and_then(|v| v.as_i64()),
+                    p.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+                    p.get("description").and_then(|v| v.as_str()),
+                    p.get("color").and_then(|v| v.as_str()),
+                    p.get("archived").and_then(|v| v.as_i64()).unwrap_or(0),
+                    p.get("created_at").and_then(|v| v.as_str()),
+                    p.get("updated_at").and_then(|v| v.as_str()),
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
+    if let Some(arr) = data.get("project_tasks").and_then(|v| v.as_array()) {
+        for t in arr {
+            tx.execute(
+                r#"INSERT INTO project_tasks (id, project_id, phase, title, status, created_at, updated_at, completed_at)
+                       VALUES (?1,?2,?3,?4,?5,COALESCE(?6, datetime('now','localtime')), COALESCE(?7, datetime('now','localtime')), ?8)"#,
+                params![
+                    t.get("id").and_then(|v| v.as_i64()),
+                    t.get("project_id").and_then(|v| v.as_i64()).unwrap_or(0),
+                    t.get("phase").and_then(|v| v.as_i64()).unwrap_or(1),
+                    t.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+                    t.get("status").and_then(|v| v.as_str()).unwrap_or("planned"),
+                    t.get("created_at").and_then(|v| v.as_str()),
+                    t.get("updated_at").and_then(|v| v.as_str()),
+                    t.get("completed_at").and_then(|v| v.as_str()),
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
+    if let Some(arr) = data.get("project_task_notes").and_then(|v| v.as_array()) {
+        for n in arr {
+            tx.execute(
+                r#"INSERT INTO project_task_notes (id, task_id, content, created_at, updated_at)
+                       VALUES (?1,?2,?3,COALESCE(?4, datetime('now','localtime')), COALESCE(?5, datetime('now','localtime')))"#,
+                params![
+                    n.get("id").and_then(|v| v.as_i64()),
+                    n.get("task_id").and_then(|v| v.as_i64()).unwrap_or(0),
+                    n.get("content").and_then(|v| v.as_str()).unwrap_or(""),
+                    n.get("created_at").and_then(|v| v.as_str()),
+                    n.get("updated_at").and_then(|v| v.as_str()),
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
     if let Some(arr) = data.get("actual_logs").and_then(|v| v.as_array()) {
         for l in arr {
             tx.execute(
-                r#"INSERT INTO actual_logs (id, date, start_at, end_at, duration_min, subject, method, tag_type, session_id, note, created_at)
-                       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,COALESCE(?11, datetime('now','localtime')))"#,
+                r#"INSERT INTO actual_logs (id, date, start_at, end_at, duration_min, subject, method, tag_type, session_id, note, created_at, project_id, project_task_id)
+                       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,COALESCE(?11, datetime('now','localtime')),?12,?13)"#,
                 params![
                     l.get("id").and_then(|v| v.as_i64()),
                     l.get("date").and_then(|v| v.as_str()).unwrap_or(""),
@@ -847,6 +1051,8 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
                     l.get("session_id").and_then(|v| v.as_i64()),
                     l.get("note").and_then(|v| v.as_str()),
                     l.get("created_at").and_then(|v| v.as_str()),
+                    l.get("project_id").and_then(|v| v.as_i64()),
+                    l.get("project_task_id").and_then(|v| v.as_i64()),
                 ],
             )
             .map_err(|e| e.to_string())?;
