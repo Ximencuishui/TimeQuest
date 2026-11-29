@@ -627,11 +627,14 @@
 | plan_project_dates_extend_gantt_bounds_without_touching_old_behaviour | 项目日期撑开横轴；不传项目行时横轴行为不变 | `src/lib/__tests__/planViews.test.ts` |
 | plan_gantt_renders_project_rows_even_without_study_tasks | 没有学科任务时甘特仍渲染项目分组行与条，不显示空态 | `src/components/__tests__/plan_gantt_view.test.tsx` |
 | plan_gantt_stays_empty_with_no_tasks_and_no_project_rows | 两边都没数据时维持原空态文案 | `src/components/__tests__/plan_gantt_view.test.tsx` |
+| project_plan_section_shows_dated_and_undated_tasks | 列表/网格项目区显示项目名、状态、计划日期；没日期的显示「未排期」引导 | `src/components/__tests__/project_plan_section.test.tsx` |
+| project_plan_section_hides_when_no_projects | 没有项目任务时整个区块不渲染 | `src/components/__tests__/project_plan_section.test.tsx` |
 | plan_fishbone_groups_by_subject_then_textbook | 学科 → 课本 → 任务三级分组，任务多的学科排前面 | `src/lib/__tests__/planViews.test.ts` |
 | plan_fishbone_falls_back_to_unlabeled_groups | 无学科 / 课本时落「未分科」「未指定课本」 | `src/lib/__tests__/planViews.test.ts` |
 | tasks_page_switches_between_the_five_plan_views | 列表 / 网格 / 日历 / 甘特 / 鱼骨五视图互切，标题为「总计划」 | `src/pages/Tasks/__tests__/plan_views.test.tsx` |
 | tasks_page_filter_narrows_the_task_list | 点学科标签后列表只剩该学科，并显示命中数 | `src/pages/Tasks/__tests__/plan_views.test.tsx` |
 | tasks_page_round_filter_keeps_only_the_matching_tasks | 选轮次后只留该轮任务 | `src/pages/Tasks/__tests__/plan_views.test.tsx` |
+| tasks_page_shows_project_stages_in_list_and_grid | 列表与网格视图都渲染项目阶段区，项目任务不参与学科筛选 | `src/pages/Tasks/__tests__/plan_views.test.tsx` |
 | delete_task_marks_the_task_deleted_and_keeps_everything_else | 删除只写 deleted_at；任务 / 排期 / 流水 / 考点一行不少 | `src-tauri/tests/task_delete_test.rs` |
 | deleted_task_is_hidden_from_the_plan_list_but_shown_in_the_trash | 回收站里的任务不进 list_tasks（含归档视图），但 list_deleted_tasks 能拿到 | `src-tauri/tests/task_delete_test.rs` |
 | deleted_task_sessions_are_hidden_from_the_day_view | 删掉的任务排期不出现在日期区间查询里，库里的数据仍在 | `src-tauri/tests/task_delete_test.rs` |

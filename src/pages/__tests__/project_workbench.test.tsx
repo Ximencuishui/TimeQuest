@@ -225,6 +225,7 @@ describe("ProjectWorkbench", () => {
         }),
       );
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ["projectGanttRows"] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["planProjectTasks"] });
     });
     invalidate.mockRestore();
   });

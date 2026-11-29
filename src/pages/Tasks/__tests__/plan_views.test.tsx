@@ -100,6 +100,8 @@ describe("总计划视图", () => {
     mockedInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === "list_tasks") return [mathTask, physicsTask];
       if (cmd === "list_sessions_in_range") return sessions;
+      if (cmd === "list_projects") return [];
+      if (cmd === "list_project_tasks") return [];
       return null;
     });
   });
@@ -165,5 +167,53 @@ describe("总计划视图", () => {
       expect(screen.queryByText("数学必修一")).not.toBeInTheDocument();
     });
     expect(screen.getByText("物理必修二")).toBeInTheDocument();
+  });
+
+  it("tasks_page_shows_project_stages_in_list_and_grid", async () => {
+    const project = {
+      id: 7,
+      name: "投产验收",
+      description: null,
+      color: "#5ecb9a",
+      archived: 0,
+      created_at: "2026-11-01 10:00:00",
+      updated_at: "2026-11-01 10:00:00",
+      total_minutes: 60,
+      task_count: 1,
+      done_task_count: 0,
+    };
+    const projectTask = {
+      id: 11,
+      project_id: 7,
+      phase: 1,
+      title: "全量测试回归",
+      status: "planned",
+      owner: "hao",
+      start_date: "2026-12-01",
+      due_date: "2026-12-05",
+      created_at: "2026-11-01 10:00:00",
+      updated_at: "2026-11-01 10:00:00",
+      completed_at: null,
+      total_minutes: 60,
+      note_count: 1,
+    };
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "list_tasks") return [mathTask, physicsTask];
+      if (cmd === "list_sessions_in_range") return sessions;
+      if (cmd === "list_projects") return [project];
+      if (cmd === "list_project_tasks") return [projectTask];
+      return null;
+    });
+
+    renderTasks();
+    await waitFor(() => {
+      expect(screen.getByTestId("project-plan-section")).toBeInTheDocument();
+    });
+    expect(screen.getByText("阶段 1 · 全量测试回归")).toBeInTheDocument();
+    expect(screen.getByText("计划：2026-12-01 → 2026-12-05")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+    expect(screen.getByTestId("task-grid-view")).toBeInTheDocument();
+    expect(screen.getByTestId("project-plan-section")).toBeInTheDocument();
   });
 });

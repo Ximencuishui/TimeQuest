@@ -873,3 +873,19 @@ export type ProjectTimeRow = {
   color: string | null;
   duration_min: number;
 };
+
+/** 总计划里的项目阶段任务：带项目名/颜色，日期可空（没排期也要看得见）。 */
+export type PlanProjectTask = {
+  id: number;
+  project_id: number;
+  projectName: string;
+  color: string | null;
+  phase: number;
+  title: string;
+  status: string;
+  owner: string | null;
+  start_date: string | null;
+  due_date: string | null;
+  total_minutes: number;
+  note_count: number;
+};

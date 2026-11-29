@@ -4,13 +4,14 @@ import { PlanCalendarView } from "../components/PlanCalendarView";
 import { PlanFishboneView } from "../components/PlanFishboneView";
 import { PlanFilterBar } from "../components/PlanFilterBar";
 import { PlanGanttView } from "../components/PlanGanttView";
+import { ProjectPlanSection } from "../components/ProjectPlanSection";
 import { RecycleBin } from "../components/RecycleBin";
 import { TaskGridView } from "../components/TaskGridView";
 import { TaskListView } from "../components/TaskListView";
 import { TaskFormModal, type TaskFormValues } from "../components/TaskFormModal";
 import { TextbookImportWizard } from "../components/TextbookImportWizard";
 import { useCurrentTime } from "../hooks/useCurrentTime";
-import { useProjectGanttRows } from "../hooks/useProjects";
+import { usePlanProjectTasks, useProjectGanttRows } from "../hooks/useProjects";
 import { useSessionsInRange } from "../hooks/useSessions";
 import { useTaskMutations, useTasks } from "../hooks/useTasks";
 import { toIsoDate } from "../lib/calendar";
@@ -41,8 +42,11 @@ export function Tasks() {
   const today = toIsoDate(now);
   const taskView = useUiStore((s) => s.taskView);
   const setTaskView = useUiStore((s) => s.setTaskView);
-  // 项目阶段任务只在甘特视图出现，不参与学科/课本/轮次筛选。
+  // 项目阶段任务不参与学科/课本/轮次筛选；各视图按需拉取。
   const { data: projectGanttRows = [] } = useProjectGanttRows(taskView === "gantt");
+  const { data: planProjectTasks = [] } = usePlanProjectTasks(
+    taskView === "list" || taskView === "grid",
+  );
   const { create, archive } = useTaskMutations();
   const [open, setOpen] = useState(false);
   const [knowledgeTask, setKnowledgeTask] = useState<KnowledgeTask | null>(null);
@@ -200,17 +204,23 @@ export function Tasks() {
       {isLoading ? (
         <p className="text-ink-muted">加载中…</p>
       ) : taskView === "list" ? (
-        <TaskListView
-          tasks={filteredTasks}
-          onOpenKnowledge={setKnowledgeTask}
-          onUnarchive={unarchive}
-        />
+        <>
+          <TaskListView
+            tasks={filteredTasks}
+            onOpenKnowledge={setKnowledgeTask}
+            onUnarchive={unarchive}
+          />
+          <ProjectPlanSection tasks={planProjectTasks} view="list" />
+        </>
       ) : taskView === "grid" ? (
-        <TaskGridView
-          tasks={filteredTasks}
-          onOpenKnowledge={setKnowledgeTask}
-          onUnarchive={unarchive}
-        />
+        <>
+          <TaskGridView
+            tasks={filteredTasks}
+            onOpenKnowledge={setKnowledgeTask}
+            onUnarchive={unarchive}
+          />
+          <ProjectPlanSection tasks={planProjectTasks} view="grid" />
+        </>
       ) : taskView === "calendar" ? (
         <PlanCalendarView
           tasks={planTasks}

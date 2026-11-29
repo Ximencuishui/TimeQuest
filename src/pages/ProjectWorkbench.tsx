@@ -54,7 +54,10 @@ function StatusBadge({ status }: { status: string }) {
 export function ProjectWorkbench() {
   const qc = useQueryClient();
   // 工作台直接调 api，不走 mutation hook；显式失效总计划甘特的缓存。
-  const invalidateGantt = () => void qc.invalidateQueries({ queryKey: ["projectGanttRows"] });
+  const invalidatePlanProjectViews = () => {
+    void qc.invalidateQueries({ queryKey: ["projectGanttRows"] });
+    void qc.invalidateQueries({ queryKey: ["planProjectTasks"] });
+  };
   const [includeArchived, setIncludeArchived] = useState(false);
   const [projectSearch, setProjectSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -141,7 +144,7 @@ export function ProjectWorkbench() {
         setSelectedId(created.id);
       }
       setProjectModal(false);
-      invalidateGantt();
+      invalidatePlanProjectViews();
     });
   };
 
@@ -168,7 +171,7 @@ export function ProjectWorkbench() {
       }
       setEditingTask(null);
       setTaskForm({ phase: 1, title: "", owner: "", startDate: "", dueDate: "" });
-      invalidateGantt();
+      invalidatePlanProjectViews();
     });
   };
 
@@ -233,7 +236,7 @@ export function ProjectWorkbench() {
         recordsQuery.refetch(),
         tasksQuery.refetch(),
       ]);
-      invalidateGantt();
+      invalidatePlanProjectViews();
       setDemoLoading(false);
     });
   };
@@ -413,7 +416,7 @@ export function ProjectWorkbench() {
                       onClick={() => run(async () => {
                         await api.updateProjectTask(task.id, { status: nextTaskStatus(task.status) });
                         await tasksQuery.refetch();
-                        invalidateGantt();
+                        invalidatePlanProjectViews();
                       })}
                     >
                       <StatusBadge status={task.status} />
@@ -436,7 +439,7 @@ export function ProjectWorkbench() {
                     <button type="button" className="text-ink-muted hover:text-rose-300" onClick={() => run(async () => {
                       await api.deleteProjectTask(task.id);
                       await tasksQuery.refetch();
-                      invalidateGantt();
+                      invalidatePlanProjectViews();
                     })}>删除</button>
                   </div>
                 </div>

@@ -1,12 +1,46 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/tauri";
 import { buildProjectGanttRows } from "../lib/planViews";
+import type { PlanProjectTask } from "../types";
 
 /** 项目列表。含已归档项目时单独一个 key，避免两种视图互相顶掉缓存。 */
 export function useProjects(includeArchived = false) {
   return useQuery({
     queryKey: ["projects", includeArchived],
     queryFn: () => api.listProjects(includeArchived),
+  });
+}
+
+/**
+ * 总计划列表 / 网格视图里的项目阶段任务。
+ * 没填计划日期的也返回——用户得先看见项目，才知道去工作台补日期。
+ */
+export function usePlanProjectTasks(enabled = true) {
+  return useQuery({
+    queryKey: ["planProjectTasks"],
+    enabled,
+    queryFn: async (): Promise<PlanProjectTask[]> => {
+      const projects = (await api.listProjects(false)) ?? [];
+      const groups = await Promise.all(
+        projects.map((project) => api.listProjectTasks(project.id)),
+      );
+      return projects.flatMap((project, index) =>
+        (groups[index] ?? []).map((task) => ({
+          id: task.id,
+          project_id: task.project_id,
+          projectName: project.name,
+          color: project.color,
+          phase: task.phase,
+          title: task.title,
+          status: task.status,
+          owner: task.owner,
+          start_date: task.start_date,
+          due_date: task.due_date,
+          total_minutes: task.total_minutes,
+          note_count: task.note_count,
+        })),
+      );
+    },
   });
 }
 
@@ -30,6 +64,7 @@ export function useProjectMutations() {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["projects"] });
     void qc.invalidateQueries({ queryKey: ["projectGanttRows"] });
+    void qc.invalidateQueries({ queryKey: ["planProjectTasks"] });
     void qc.invalidateQueries({ queryKey: ["projectTimeTotals"] });
   };
 
@@ -78,6 +113,7 @@ export function useProjectTaskMutations(projectId: number) {
     void qc.invalidateQueries({ queryKey: ["projectTasks", projectId] });
     void qc.invalidateQueries({ queryKey: ["projects"] });
     void qc.invalidateQueries({ queryKey: ["projectGanttRows"] });
+    void qc.invalidateQueries({ queryKey: ["planProjectTasks"] });
   };
 
   return {
