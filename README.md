@@ -68,7 +68,7 @@
 
 ### 下载安装
 
-v4.1.0 尚未发布。发布后将在 [v4.1.0 Release](https://github.com/Ximencuishui/TimeQuest/releases/tag/v4.1.0) 提供 MSI 与 NSIS EXE，并附带 `SHA256SUMS.txt` 校验文件。本项目为开源软件，不配置代码签名证书，安装包会明确标注“未签名”；下载后请核对 SHA-256，Windows 可能显示 SmartScreen 提示。
+当前版本安装包见 [v4.1.0 Release](https://github.com/Ximencuishui/TimeQuest/releases/tag/v4.1.0)，提供 MSI 与 NSIS EXE，并附带 `SHA256SUMS.txt` 校验文件。本项目为开源软件，不配置代码签名证书，安装包会明确标注“未签名”；下载后请核对 SHA-256，Windows 可能显示 SmartScreen 提示。
 
 Windows 11 与 Win10 1803+ 已内置 WebView2；更早或未安装的机器，安装时需要联网下载 WebView2 引导程序。应用核心功能本地运行；下载教材、知识图谱或 WebView2 时会联网。数据写在本机 `timequest.db`，不注册账号。
 
