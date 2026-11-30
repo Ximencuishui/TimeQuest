@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
   MistakeTopicPicker,
   type MistakeTopic,
@@ -9,6 +10,8 @@ import { useMistakeReasons } from "../hooks/useMistakeReasons";
 import { usePlugins } from "../hooks/usePlugins";
 import { useActiveTrack } from "../hooks/useTracks";
 import { useSubjects } from "../hooks/useSubjects";
+import { EmptyState, ErrorState, LoadingState } from "../components/StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 import { KNOWLEDGE_GRAPH_PLUGIN_ID } from "../lib/constants";
 import { resolveSubjects } from "../lib/content";
 import {
@@ -151,6 +154,7 @@ export function Mistakes() {
   const [error, setError] = useState("");
   /** 列表里的操作（订正、删除）失败了要说一声，不然用户以为改成了。 */
   const [actionError, setActionError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Mistake | null>(null);
 
   // 赛道换了、配置改了，选中的值要跟着回到合法范围里。
   useEffect(() => {
@@ -225,7 +229,7 @@ export function Mistakes() {
       setCorrectNote("");
       setTopic(null);
     } catch (e) {
-      setError(String(e));
+      setError(backendErrorDetail(e, "保存错题失败，请稍后再试。"));
     }
   };
 
@@ -233,18 +237,16 @@ export function Mistakes() {
     setActionError("");
     update.mutate(
       { id: m.id, payload: { isMastered: m.is_mastered === 1 ? 0 : 1 } },
-      { onError: (e) => setActionError(`没能更新订正状态：${String(e)}`) },
+      {
+        onError: (e) =>
+          setActionError(
+            `没能更新订正状态：${backendErrorDetail(e, "请稍后再试。")}`,
+          ),
+      },
     );
   };
 
-  const onDelete = (m: Mistake) => {
-    if (window.confirm(`确认删除「${m.title}」？`)) {
-      setActionError("");
-      remove.mutate(m.id, {
-        onError: (e) => setActionError(`没能删除这条错题：${String(e)}`),
-      });
-    }
-  };
+  const onDelete = (m: Mistake) => setPendingDelete(m);
 
   const onOpenTopic = (m: Mistake) => {
     navigate(graphTopicHref(m));
@@ -359,15 +361,14 @@ export function Mistakes() {
       ) : null}
 
       {isLoading ? (
-        <p className="text-sm text-ink-muted">加载中…</p>
+        <LoadingState />
       ) : isError ? (
-        <p className="text-sm text-ink-muted">错题本暂时读不出来。</p>
+        <ErrorState>错题本暂时读不出来。</ErrorState>
       ) : visible.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          {mistakes.length === 0
-            ? "还没有错题。做错的题记下来，复习时一眼看到。"
-            : "这个筛选下没有错题。"}
-        </p>
+        <EmptyState
+          title={mistakes.length === 0 ? "还没有错题" : "这个筛选下没有错题"}
+          hint="做错的题记下来，复习时一眼看到。"
+        />
       ) : (
         <div className="space-y-3">
           {visible.map((m) => (
@@ -382,6 +383,28 @@ export function Mistakes() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        title="彻底删除这条错题？"
+        description={`「${pendingDelete?.title ?? ""}」会被永久删除，无法恢复。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDelete) {
+            setActionError("");
+            const id = pendingDelete.id;
+            setPendingDelete(null);
+            remove.mutate(id, {
+              onError: (e) =>
+                setActionError(
+                  `没能删除这条错题：${backendErrorDetail(e, "请稍后再试。")}`,
+                ),
+            });
+          }
+        }}
+        onClose={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

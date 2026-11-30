@@ -46,7 +46,7 @@ describe("Today calendar", () => {
 
   it("refetches the visible grid when the next month is opened", async () => {
     renderToday();
-    expect(screen.getByRole("heading", { name: "今日计划" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "今日任务" })).toBeInTheDocument();
     expect(screen.queryByTestId("calendar-view")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "日历视图" }));

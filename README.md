@@ -68,16 +68,13 @@
 
 ### 下载安装
 
-Windows 安装包在 [v4.1.0 Release](https://github.com/Ximencuishui/TimeQuest/releases/tag/v4.1.0)：
+v4.1.0 尚未发布。发布后将在 [v4.1.0 Release](https://github.com/Ximencuishui/TimeQuest/releases/tag/v4.1.0) 提供 MSI 与 NSIS EXE，并附带 `SHA256SUMS.txt` 校验文件。本项目为开源软件，不配置代码签名证书，安装包会明确标注“未签名”；下载后请核对 SHA-256，Windows 可能显示 SmartScreen 提示。
 
-- **[下载 TimeQuest 4.1.0（MSI）](https://github.com/Ximencuishui/TimeQuest/releases/download/v4.1.0/TimeQuest_4.1.0_x64_zh-CN.msi)**
-- **[下载 TimeQuest 4.1.0（NSIS EXE）](https://github.com/Ximencuishui/TimeQuest/releases/download/v4.1.0/TimeQuest_4.1.0_x64-setup.exe)**
-
-Windows 11 与 Win10 1803+ 已内置 WebView2；更早或未安装的机器，安装时需要联网下载 WebView2 引导程序，应用运行本身不联网。数据写在本机 `timequest.db`，不注册账号。
+Windows 11 与 Win10 1803+ 已内置 WebView2；更早或未安装的机器，安装时需要联网下载 WebView2 引导程序。应用核心功能本地运行；下载教材、知识图谱或 WebView2 时会联网。数据写在本机 `timequest.db`，不注册账号。
 
 ### 本地开发
 
-需要 Node.js、[pnpm](https://pnpm.io/)、Rust stable。Windows 上还需要 MSVC 构建工具。
+需要 Node.js 24.16.0、[pnpm](https://pnpm.io/) 9.14.0、Rust 1.96.0。Windows 上还需要 MSVC 构建工具。
 
 ```bash
 pnpm install
@@ -101,7 +98,9 @@ pnpm tauri build
 ## 已知限制
 
 - 当前版本不含自动更新与代码签名，请只从本项目的 Release 页获取安装包。
-- 备份导出/导入与头像选取只能访问应用数据目录、下载、文档、桌面、图片和临时目录；其它磁盘位置请先复制到这些目录。
+- 启动时会在应用数据目录 `backups/` 保留最近 7 份一致性数据库快照；导入前在数据库旁保留最近 7 份 `timequest.bak-*.db`。
+- SQLite 自动备份未加密，可能包含插件 token；请勿分享应用数据目录、`backups/` 或 `timequest.bak-*.db`。
+- JSON 备份不包含插件密钥；导入时保留本机已保存的 token，并忽略旧备份里夹带的 token。
 - 暂不支持多端同步与国际化，详见 `PRD.md` 的范围外项。
 
 ## 技术栈

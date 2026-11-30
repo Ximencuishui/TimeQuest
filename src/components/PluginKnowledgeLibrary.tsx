@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useNavigate } from "react-router-dom";
+import { LoadingState } from "./StateViews";
+import { backendErrorDetail } from "../lib/backendError";
+import { useUiStore } from "../store/ui";
 import {
   useKnowledgePackDownload,
   useKnowledgePacks,
@@ -34,12 +37,6 @@ const HISTORY_LIMIT = 50;
 
 /** 学段筛选项。顺序按学制从小到大。 */
 const STAGES = ["小学", "初中", "高中", "其他"];
-
-function errorText(err: unknown): string {
-  if (typeof err === "string" && err.trim()) return err;
-  if (err instanceof Error && err.message.trim()) return err.message;
-  return "操作失败";
-}
 
 /** 先修强度：硬门槛是「不会就学不了」，软的是「会了有帮助」。 */
 function strengthLabel(strength: string): string {
@@ -103,8 +100,7 @@ export function PluginKnowledgeLibrary({
   const [history, setHistory] = useState<string[]>([]);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [progress, setProgress] = useState<KnowledgeDownloadProgress | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   const download = useKnowledgePackDownload();
   const navigate = useNavigate();
@@ -187,20 +183,18 @@ export function PluginKnowledgeLibrary({
   };
 
   const onDownload = async (pack: KnowledgePackEntry) => {
-    setError(null);
-    setNotice(null);
     setProgress(null);
     try {
       const result = await download.mutateAsync({
         pluginId,
         subject: pack.subject,
       });
-      setNotice(`${result.name} 已下载，共 ${result.count} 个知识点。`);
+      showNotice("success", `${result.name} 已下载，共 ${result.count} 个知识点。`);
       setSubject(pack.subject);
       setTopicId("");
       setLimit(PAGE_SIZE);
     } catch (err) {
-      setError(errorText(err));
+      showNotice("error", backendErrorDetail(err, "知识点包下载失败，请稍后再试。"));
     }
   };
 
@@ -209,8 +203,6 @@ export function PluginKnowledgeLibrary({
     setTopicId("");
     setHistory([]);
     setLimit(PAGE_SIZE);
-    setError(null);
-    setNotice(null);
   };
 
   // 从列表里挑一个知识点：从头开始看。
@@ -311,17 +303,6 @@ export function PluginKnowledgeLibrary({
             上游只发布全量文件，下载一次后切到别的学科就不用再下。
           </p>
         </div>
-      ) : null}
-
-      {error ? (
-        <p className="mt-3 text-sm text-red-400" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="mt-3 text-sm text-emerald-300" role="status">
-          {notice}
-        </p>
       ) : null}
 
       {subject ? (
@@ -562,7 +543,7 @@ function TopicDetail({
       <div className="mt-4" data-testid="topic-mistakes">
         <h4 className="text-xs font-medium text-ink">我在这里错过</h4>
         {mistakesLoading ? (
-          <p className="mt-1 text-xs text-ink-muted">加载中…</p>
+          <LoadingState compact />
         ) : (mistakes?.total ?? 0) === 0 ? (
           <p className="mt-1 text-xs text-ink-muted">
             还没有在这个知识点上记过错题。

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { formatMinutes } from "../lib/projects";
 import type { PlanProjectTask } from "../types";
 
@@ -65,7 +66,17 @@ export function ProjectPlanSection({ tasks, view }: Props) {
               <p className="mt-1.5 text-[11px] text-ink-muted">
                 {dated
                   ? `计划：${task.start_date ?? "—"} → ${task.due_date ?? "—"}`
-                  : "未排期 · 去工作台补充计划日期"}
+                  : (
+                    <>
+                      未排期 ·{" "}
+                      <Link
+                        to="/projects/workbench"
+                        className="text-violet-300 hover:underline"
+                      >
+                        去工作台补充计划日期
+                      </Link>
+                    </>
+                  )}
               </p>
               <p className="mt-1 text-[11px] text-ink-muted">
                 负责人：{task.owner || "未分配"} · {task.note_count} 条记录 · {formatMinutes(task.total_minutes)}

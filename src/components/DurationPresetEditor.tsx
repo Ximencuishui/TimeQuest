@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api/tauri";
 import { backendErrorDetail } from "../lib/backendError";
+import { useUiStore } from "../store/ui";
 import { useDurationPresets, usePomodoroPlan } from "../hooks/useDurationPresets";
 import { todayStr } from "../lib/date";
 import {
@@ -53,8 +54,9 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<DurationPreset[]>([]);
   const [plan, setPlan] = useState<PomodoroPlan>(DEFAULT_POMODORO_PLAN);
-  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const showNotice = useUiStore((s) => s.showNotice);
   const draftLoaded = useRef(false);
 
   // 两项设置都读回来才灌草稿：没读回来时 parse 出来的是默认值，
@@ -67,18 +69,18 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
     if (!draftLoaded.current && ready) {
       setDraft(stored.map((preset) => ({ ...preset })));
       setPlan({ ...storedPlan });
-      setError(null);
+      setFormError(null);
       draftLoaded.current = true;
     }
   }, [open, stored, storedPlan, ready]);
 
   const update = (index: number, patch: Partial<DurationPreset>) => {
-    setError(null);
+    setFormError(null);
     setDraft((prev) => prev.map((preset, i) => (i === index ? { ...preset, ...patch } : preset)));
   };
 
   const updatePlan = (patch: Partial<PomodoroPlan>) => {
-    setError(null);
+    setFormError(null);
     setPlan((prev) => ({ ...prev, ...patch }));
   };
 
@@ -95,11 +97,11 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
     for (let index = 0; index < draft.length; index += 1) {
       const preset = draft[index];
       if (preset.label.trim() === "") {
-        setError(`第 ${index + 1} 段还没起名字。`);
+        setFormError(`第 ${index + 1} 段还没起名字。`);
         return;
       }
       if (!isValidDurationPreset(preset)) {
-        setError(`第 ${index + 1} 段的分钟数要在 1 到 1440 之间。`);
+        setFormError(`第 ${index + 1} 段的分钟数要在 1 到 1440 之间。`);
         return;
       }
     }
@@ -117,7 +119,8 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
         await savePlan(plan);
       } catch (e) {
         // 排期已经改了、设置没存上：两边对不上，必须说清楚，不能悄悄关窗。
-        setError(
+        showNotice(
+          "error",
           `排期已改成功（${result.updated} 场），但设置没存上，请重试：${backendErrorDetail(
             e,
             "请稍后再试。",
@@ -128,7 +131,7 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
       onSaved?.(result);
       onClose();
     } catch (e) {
-      setError(`保存失败：${backendErrorDetail(e, "请稍后再试。")}`);
+      showNotice("error", `保存失败：${backendErrorDetail(e, "请稍后再试。")}`);
     } finally {
       setBusy(false);
     }
@@ -240,7 +243,7 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
             type="button"
             className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
             onClick={() => {
-              setError(null);
+              setFormError(null);
               setDraft(buildPomodoroDurations(plan));
             }}
           >
@@ -289,7 +292,7 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
               aria-label={`删除第 ${index + 1} 段`}
               className="rounded-lg border border-white/15 px-2 py-1 text-xs"
               onClick={() => {
-                setError(null);
+                setFormError(null);
                 setDraft((prev) => prev.filter((_, i) => i !== index));
               }}
             >
@@ -304,7 +307,7 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
           type="button"
           className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
           onClick={() => {
-            setError(null);
+            setFormError(null);
             setDraft((prev) => [
               ...prev,
               { id: newDurationPresetId(prev), label: "自定义", minutes: 60 },
@@ -317,7 +320,7 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
           type="button"
           className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
           onClick={() => {
-            setError(null);
+            setFormError(null);
             setPlan({ ...DEFAULT_POMODORO_PLAN });
             setDraft(DEFAULT_DURATION_PRESETS.map((preset) => ({ ...preset })));
           }}
@@ -334,9 +337,9 @@ export function DurationPresetEditor({ open, onClose, onSaved }: Props) {
       ) : null}
       </fieldset>
 
-      {error ? (
+      {formError ? (
         <p className="mt-3 text-sm text-amber-200" role="alert">
-          {error}
+          {formError}
         </p>
       ) : null}
     </Modal>

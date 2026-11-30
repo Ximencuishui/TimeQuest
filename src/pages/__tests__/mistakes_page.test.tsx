@@ -266,8 +266,9 @@ describe("Mistakes page", () => {
 
   it("mistakes_page_shows_the_empty_state", async () => {
     renderMistakes();
+    expect(await screen.findByText("还没有错题")).toBeInTheDocument();
     expect(
-      await screen.findByText("还没有错题。做错的题记下来，复习时一眼看到。"),
+      screen.getByText("做错的题记下来，复习时一眼看到。"),
     ).toBeInTheDocument();
   });
 

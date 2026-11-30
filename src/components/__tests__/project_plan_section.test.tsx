@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PlanProjectTask } from "../../types";
 import { ProjectPlanSection } from "../ProjectPlanSection";
@@ -31,13 +32,19 @@ const undated: PlanProjectTask = {
 
 describe("总计划项目阶段区块", () => {
   it("project_plan_section_shows_dated_and_undated_tasks", () => {
-    render(<ProjectPlanSection tasks={[dated, undated]} view="grid" />);
+    render(
+      <MemoryRouter>
+        <ProjectPlanSection tasks={[dated, undated]} view="grid" />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByTestId("project-plan-section")).toBeInTheDocument();
     expect(screen.getAllByText("投产验收")).toHaveLength(2);
     expect(screen.getByText("阶段 1 · 全量测试回归")).toBeInTheDocument();
     expect(screen.getByText("计划：2026-12-01 → 2026-12-05")).toBeInTheDocument();
-    expect(screen.getByText("未排期 · 去工作台补充计划日期")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "去工作台补充计划日期" }),
+    ).toHaveAttribute("href", "/projects/workbench");
     expect(screen.getByText("进行中")).toBeInTheDocument();
     expect(screen.getByText("未开始")).toBeInTheDocument();
   });

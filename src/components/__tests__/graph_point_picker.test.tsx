@@ -8,6 +8,7 @@ import type {
   TaskKnowledgePoint,
 } from "../../types";
 import { GraphPointPicker } from "../GraphPointPicker";
+import { useUiStore } from "../../store/ui";
 import { KnowledgePointList } from "../KnowledgePointDrawer";
 
 const mockedInvoke = vi.mocked(invoke);
@@ -161,7 +162,9 @@ describe("GraphPointPicker", () => {
         graphSubject: "math",
       });
     });
-    expect(await screen.findByRole("status")).toHaveTextContent("已添加「有理数」");
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toBe("已添加「有理数」");
+    });
   });
 
   it("graph_point_picker_marks_a_topic_that_is_already_added", async () => {
@@ -188,8 +191,10 @@ describe("GraphPointPicker", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "添加考点 有理数" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("这个考点已经在列表里了");
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toContain("这个考点已经在列表里了");
+      expect(useUiStore.getState().notice?.kind).toBe("error");
+    });
   });
 
   it("graph_point_badge_marks_only_the_points_came_from_the_graph", async () => {

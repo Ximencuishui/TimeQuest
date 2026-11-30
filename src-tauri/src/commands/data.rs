@@ -7,15 +7,16 @@ use crate::commands::subjects::subject_id_for_key;
 use crate::commands::tracks::{
     DEFAULT_TRACK_NAME, TRACK_KIND_EXAM, TRACK_SCORE_MODE_TOTAL,
 };
-use crate::db::{db_path, with_db, DbState};
+use crate::db::{
+    available_backup_path, backup_db_to, db_path, prune_import_backups, with_db, AppPrefs, DbState,
+    IMPORT_BACKUP_KEEP,
+};
 use crate::models::{SubjectTargets, UserProfile};
-use rusqlite::{params, Connection, OptionalExtension};
+use crate::plugins::is_secret_plugin_option_key;
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use tauri::{AppHandle, State};
-
-use crate::db::AppPrefs;
 
 /// 老备份（3.x）里一行六科的成绩，展开成成绩行时用的对应关系。
 const LEGACY_SCORE_FIELDS: [(&str, &str); 6] = [
@@ -180,7 +181,16 @@ pub fn set_close_to_tray(prefs: State<'_, AppPrefs>, enabled: bool) -> Result<()
 }
 
 /// Export all user tables to a pretty JSON string. Pure (no Tauri) for tests.
+/// A single read transaction keeps every table on the same SQLite snapshot.
 pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Deferred)
+        .map_err(|e| format!("开始导出快照失败: {e}"))?;
+    let json = export_json_snapshot(&tx)?;
+    tx.commit().map_err(|e| format!("提交导出快照失败: {e}"))?;
+    Ok(json)
+}
+
+fn export_json_snapshot(conn: &Connection) -> Result<String, String> {
     let tasks: Vec<Value> = {
         let mut stmt = conn
             .prepare("SELECT id, title, type, subject, textbook, unit_name, total_units, total_rounds, current_round, color, archived, created_at, deleted_at, is_mock FROM tasks")
@@ -369,7 +379,14 @@ pub fn export_json_impl(conn: &Connection) -> Result<String, String> {
             })
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|row| {
+                row.get("key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|key| !is_secret_plugin_option_key(key))
+            })
+            .collect::<Vec<_>>();
         rows
     };
 
@@ -733,6 +750,26 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
     validate_user_achievement_refs(conn, &data)?;
 
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // 密钥不随备份流转：保留本机现有值，并忽略旧备份里可能出现的明文 token。
+    let secret_settings: Vec<(String, String, String)> = {
+        let mut stmt = tx
+            .prepare("SELECT key, value, updated_at FROM app_settings")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        rows.into_iter()
+            .filter(|(key, _, _)| is_secret_plugin_option_key(key))
+            .collect()
+    };
     tx.execute_batch(
         r#"
             DELETE FROM user_achievements;
@@ -804,13 +841,24 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
 
     // 设置先回来：错因白名单、学习方式都存在 `app_settings` 里，
     // 导入错题时要按同一份白名单归一，前后端口径不能分叉。
+    for (key, value, updated_at) in secret_settings {
+        tx.execute(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
+            params![key, value, updated_at],
+        )
+        .map_err(|e| e.to_string())?;
+    }
     if let Some(arr) = data.get("app_settings").and_then(|v| v.as_array()) {
         for row in arr {
+            let key = row.get("key").and_then(|v| v.as_str()).unwrap_or("");
+            if is_secret_plugin_option_key(key) {
+                continue;
+            }
             tx.execute(
                 r#"INSERT INTO app_settings (key, value, updated_at)
                    VALUES (?1, ?2, COALESCE(?3, datetime('now')))"#,
                 params![
-                    row.get("key").and_then(|v| v.as_str()).unwrap_or(""),
+                    key,
                     row.get("value").and_then(|v| v.as_str()).unwrap_or(""),
                     row.get("updated_at").and_then(|v| v.as_str()),
                 ],
@@ -1480,13 +1528,14 @@ pub fn export_json(state: State<'_, DbState>) -> Result<String, String> {
 #[tauri::command]
 pub fn import_json(app: AppHandle, state: State<'_, DbState>, json: String) -> Result<(), String> {
     let path = db_path(&app)?;
-    // backup current db file
-    let backup = path.with_extension(format!(
+    // 导入前用 SQLite Online Backup API 保留一致性快照，包含尚未 checkpoint 的 WAL。
+    let backup = available_backup_path(&path.with_extension(format!(
         "bak-{}.db",
         chrono::Local::now().format("%Y%m%d%H%M%S")
-    ));
-    if path.exists() {
-        fs::copy(&path, &backup).map_err(|e| e.to_string())?;
+    )))?;
+    backup_db_to(&path, &backup)?;
+    if let Some(parent) = path.parent() {
+        prune_import_backups(parent, IMPORT_BACKUP_KEEP)?;
     }
 
     with_db(&state, |conn| import_json_impl(conn, &json))

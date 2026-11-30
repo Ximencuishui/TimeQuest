@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useDeletedTasks, useTaskMutations } from "../hooks/useTasks";
 import type { Task } from "../types";
-import { Modal } from "./Modal";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { EmptyState, LoadingState } from "./StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 
 /**
  * 回收站：被删掉的任务都在这儿，随时能找回来。
@@ -9,7 +11,7 @@ import { Modal } from "./Modal";
  * 删除只是把任务从计划里收起来，排期与学习记录都留着，
  * 恢复后原样回到原来的位置（原本是搁置状态就仍然是搁置状态）。
  *
- * 「彻底清除」是另一条路：物理删除，真的没了，所以要再确认一次。
+ * 「彻底删除」是另一条路：物理删除，真的没了，所以要再确认一次。
  */
 export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }) {
   const { data: tasks = [], isLoading } = useDeletedTasks();
@@ -18,12 +20,6 @@ export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [purgeError, setPurgeError] = useState<string | null>(null);
 
-  const errorText = (err: unknown, fallback: string) => {
-    if (typeof err === "string" && err.trim()) return err;
-    if (err instanceof Error && err.message.trim()) return err.message;
-    return fallback;
-  };
-
   const restore = async (task: Task) => {
     setRestoreError(null);
     try {
@@ -31,7 +27,7 @@ export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }
       onRestored?.(task);
     } catch (err) {
       // 失败要看得见：任务还在回收站里，用户得知道为什么没找回来。
-      setRestoreError(errorText(err, "找回来失败，请稍后再试。"));
+      setRestoreError(backendErrorDetail(err, "找回来失败，请稍后再试。"));
     }
   };
 
@@ -42,7 +38,7 @@ export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }
       await purge.mutateAsync(purging.id);
       setPurging(null);
     } catch (err) {
-      setPurgeError(errorText(err, "彻底清除失败，请稍后再试。"));
+      setPurgeError(backendErrorDetail(err, "彻底删除失败，请稍后再试。"));
     }
   };
 
@@ -65,11 +61,12 @@ export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }
           </p>
         ) : null}
         {isLoading ? (
-          <p className="text-xs text-ink-muted">加载中…</p>
+          <LoadingState />
         ) : tasks.length === 0 ? (
-          <p className="text-xs text-ink-muted">
-            回收站是空的。删掉的任务会先放到这里，随时能找回来。
-          </p>
+          <EmptyState
+            title="回收站是空的"
+            hint="删掉的任务会先放到这里，随时能找回来。"
+          />
         ) : (
           <ul className="flex flex-col gap-2">
             {tasks.map((task) => (
@@ -103,7 +100,7 @@ export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }
                       setPurging(task);
                     }}
                   >
-                    彻底清除
+                    彻底删除
                   </button>
                 </div>
               </li>
@@ -112,42 +109,24 @@ export function RecycleBin({ onRestored }: { onRestored?: (task: Task) => void }
         )}
       </section>
 
-      <Modal
+      <ConfirmDialog
         open={purging != null}
         title="彻底删除这个任务？"
-        onClose={() => setPurging(null)}
-        footer={
+        description={
           <>
-            <button
-              type="button"
-              className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-ink-muted hover:bg-white/5"
-              onClick={() => setPurging(null)}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="rounded-lg bg-rose-500 px-3 py-1.5 text-sm text-white hover:bg-rose-400 disabled:opacity-50"
-              disabled={purge.isPending}
-              onClick={() => void confirmPurge()}
-            >
-              彻底删除
-            </button>
+            <p>「{purging?.title}」的排期、学习记录和考点都会一起删掉，无法恢复。</p>
+            <p className="mt-2 text-ink-muted">
+              如果只是想让它从计划里消失，用「恢复」把它找回来就够了。
+            </p>
           </>
         }
-      >
-        <p className="text-sm text-ink">
-          「{purging?.title}」的排期、学习记录和考点都会一起删掉，无法恢复。
-        </p>
-        <p className="mt-2 text-sm text-ink-muted">
-          如果只是想让它从计划里消失，用「恢复」把它找回来就够了。
-        </p>
-        {purgeError ? (
-          <p role="alert" className="mt-2 text-sm text-rose-300">
-            {purgeError}
-          </p>
-        ) : null}
-      </Modal>
+        confirmLabel="彻底删除"
+        tone="danger"
+        busy={purge.isPending}
+        error={purgeError}
+        onConfirm={() => void confirmPurge()}
+        onClose={() => setPurging(null)}
+      />
     </>
   );
 }

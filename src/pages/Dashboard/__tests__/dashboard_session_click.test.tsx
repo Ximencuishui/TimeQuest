@@ -88,7 +88,7 @@ describe("Dashboard session card", () => {
     fireEvent.click(card);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "今日计划" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "今日任务" })).toBeInTheDocument();
     });
 
     await waitFor(() => {

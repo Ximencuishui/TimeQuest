@@ -11,6 +11,7 @@ import {
   volumeTrack,
   type AvailableTextbook,
 } from "../lib/textbooks";
+import { backendErrorDetail } from "../lib/backendError";
 import { KNOWLEDGE_POINT_DISCLAIMER } from "../lib/constants";
 import type { TextbookOutline } from "../types";
 import { Modal } from "./Modal";
@@ -27,9 +28,7 @@ function bookKey(book: AvailableTextbook): string {
 type Step = 1 | 2 | 3;
 
 function errorText(err: unknown): string {
-  if (typeof err === "string" && err.trim()) return err;
-  if (err instanceof Error && err.message.trim()) return err.message;
-  return "操作失败";
+  return backendErrorDetail(err, "操作失败，请稍后再试。");
 }
 
 export function TextbookImportWizard({

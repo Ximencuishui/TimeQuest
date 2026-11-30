@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskDetail } from "../../TaskDetail";
+import { useUiStore } from "../../../store/ui";
 import type { Task } from "../../../types";
 
 const mockedInvoke = vi.mocked(invoke);
@@ -74,7 +75,9 @@ describe("TaskDetail 一键排一周", () => {
     fireEvent.click(await screen.findByRole("button", { name: "一键排一周" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("已排 21 个排期，铺到 11月24日。");
+      expect(useUiStore.getState().notice?.text).toBe(
+        "已排 21 个排期，铺到 11月24日。",
+      );
     });
     expect(mockedInvoke).toHaveBeenCalledWith("generate_week_plan", {
       input: { taskId: 1, days: 7 },
@@ -88,7 +91,7 @@ describe("TaskDetail 一键排一周", () => {
     fireEvent.click(await screen.findByRole("button", { name: "一键排一周" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent(
+      expect(useUiStore.getState().notice?.text).toBe(
         "已排 12 个排期，铺到 11月24日；跳过 9 个被占用或超上限的时段。",
       );
     });
@@ -101,7 +104,7 @@ describe("TaskDetail 一键排一周", () => {
     fireEvent.click(await screen.findByRole("button", { name: "一键排一周" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("没有空位可排");
+      expect(useUiStore.getState().notice?.text).toContain("没有空位可排");
     });
   });
 });

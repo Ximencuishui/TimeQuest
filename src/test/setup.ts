@@ -1,12 +1,18 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
+import { useUiStore } from "../store/ui";
 
 /**
  * waitFor 默认超时只有 1s；全量并行时机器负载高，Settings 等重页面容易误报超时。
  * 这里统一放宽到 5s（只放宽等待上限，不改任何断言）。
  */
 configure({ asyncUtilTimeout: 5000 });
+
+/** 全局通知是模块级状态：每个用例从空开始，避免前一个用例的提示造成假绿。 */
+beforeEach(() => {
+  useUiStore.getState().clearNotice();
+});
 
 /** Recharts ResponsiveContainer needs layout measurements in jsdom. */
 class ResizeObserverStub {

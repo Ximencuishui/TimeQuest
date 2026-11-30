@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { backendErrorDetail } from "../lib/backendError";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/tauri";
 import { Modal } from "../components/Modal";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useUiStore } from "../store/ui";
 import { useFilteredProjectTasks, useProjectRecords, useProjects } from "../hooks/useProjects";
 import { todayStr } from "../lib/date";
 import {
@@ -12,34 +16,6 @@ import {
   TASK_STATUS_LABELS,
 } from "../lib/projects";
 import type { Project, ProjectRecord, ProjectTask } from "../types";
-
-const DEMO_NAME = "TimeQuest 4.0.1 投产验收";
-
-/** 真实开发过程数据：项目 → 阶段任务 → 项目记录，一键铺成可操作的示例。 */
-const DEMO_TASKS = [
-  { phase: 1, title: "全量测试回归", owner: "hao", status: "planned", start: "2026-11-30", due: "2026-12-04" },
-  { phase: 1, title: "项目工作台三层结构设计", owner: "hao", status: "done", start: "2026-11-24", due: "2026-11-27" },
-  { phase: 2, title: "看板首屏状态修正", owner: "lin", status: "in_progress", start: "2026-11-28", due: "2026-12-02" },
-] as const;
-
-const DEMO_RECORDS = [
-  {
-    date: "2026-11-29",
-    content: "本地启动桌面端：Vite 1420 就绪，Tauri 窗口正常，运行日志无 error / panic。",
-  },
-  {
-    date: "2026-11-29",
-    content: "全量测试：前端 101 文件 / 539 通过，Rust 全套件通过，版本脚本 4/4。",
-  },
-  {
-    date: "2026-11-29",
-    content: "生产构建 tsc && vite build 成功，仅有 JS chunk 超过 500 kB 的非阻断提示。",
-  },
-  {
-    date: "2026-11-28",
-    content: "工作台设计：补负责人、记录日期与归档字段，确定三栏布局与筛选交互。",
-  },
-] as const;
 
 function StatusBadge({ status }: { status: string }) {
   const cls =
@@ -79,8 +55,9 @@ export function ProjectWorkbench() {
 
   const [recordForm, setRecordForm] = useState({ taskId: 0, date: todayStr(), content: "" });
   const [editingRecord, setEditingRecord] = useState<ProjectRecord | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [demoLoading, setDemoLoading] = useState(false);
+  const [pendingDeleteTask, setPendingDeleteTask] = useState<ProjectTask | null>(null);
+  const [pendingDeleteNote, setPendingDeleteNote] = useState<ProjectRecord | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   const projectsQuery = useProjects(includeArchived);
   const projects = projectsQuery.data ?? [];
@@ -110,11 +87,10 @@ export function ProjectWorkbench() {
   );
 
   const run = async (fn: () => Promise<unknown>) => {
-    setActionError(null);
     try {
       await fn();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      showNotice("error", backendErrorDetail(e, "操作失败，请稍后再试。"));
     }
   };
 
@@ -179,7 +155,7 @@ export function ProjectWorkbench() {
     await run(async () => {
       const taskId = editingRecord?.task_id ?? recordForm.taskId;
       if (!taskId) {
-        setActionError("请先选择任务");
+        showNotice("error", "请先选择任务");
         return;
       }
       if (editingRecord) {
@@ -192,73 +168,21 @@ export function ProjectWorkbench() {
     });
   };
 
-  const loadDemo = async () => {
-    await run(async () => {
-      setDemoLoading(true);
-      const existing = projects.find((p) => p.name === DEMO_NAME);
-      let target = existing;
-      if (!target) {
-        target = await api.createProject({
-          name: DEMO_NAME,
-          description: "以 TimeQuest 4.0.1 投产过程为原型的示例数据",
-          color: "#5ecb9a",
-        });
-        for (const item of DEMO_TASKS) {
-          const task = await api.createProjectTask({
-            projectId: target.id,
-            phase: item.phase,
-            title: item.title,
-            owner: item.owner,
-            startDate: item.start,
-            dueDate: item.due,
-          });
-          if (item.status !== "planned") {
-            await api.updateProjectTask(task.id, { status: item.status });
-          }
-        }
-        const created = await api.listProjectTasks(target.id);
-        for (const [index, item] of DEMO_RECORDS.entries()) {
-          const task = created.find((t) => t.title === DEMO_TASKS[index % DEMO_TASKS.length].title);
-          if (task) await api.createProjectRecord(task.id, item.content, item.date);
-        }
-      }
-      setSelectedId(target.id);
-      setIncludeArchived(false);
-      setStatus("");
-      setOwner("");
-      setKeyword("");
-      setShowArchivedRecords(false);
-      setRecordFrom("");
-      setRecordTo("");
-      await Promise.all([
-        projectsQuery.refetch(),
-        allTasksQuery.refetch(),
-        recordsQuery.refetch(),
-        tasksQuery.refetch(),
-      ]);
-      invalidatePlanProjectViews();
-      setDemoLoading(false);
-    });
-  };
-
   const selectedProject = projects.find((p) => p.id === projectId) ?? null;
 
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-5 p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-ink">项目工作台</h1>
-          <p className="mt-1 text-sm text-ink-muted">项目 → 阶段任务 → 项目记录，一屏推进</p>
+          <Link to="/projects" className="text-sm text-ink-muted hover:text-ink">
+            ← 返回项目列表
+          </Link>
+          <h1 className="mt-2 text-2xl font-semibold text-ink">项目工作台</h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            项目 → 阶段任务 → 项目记录，一屏推进。这里只记项目工时，不参与学习 XP 与达成率统计。
+          </p>
         </div>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={loadDemo}
-            disabled={demoLoading}
-            className="rounded-lg border border-white/10 px-3 py-2 text-sm text-ink-muted hover:bg-white/5 disabled:opacity-50"
-          >
-            {demoLoading ? "载入中…" : "载入开发实例"}
-          </button>
           <button
             type="button"
             onClick={() => openProjectForm(null)}
@@ -268,8 +192,6 @@ export function ProjectWorkbench() {
           </button>
         </div>
       </header>
-
-      {actionError ? <p className="text-sm text-rose-300">{actionError}</p> : null}
 
       <div className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)_360px]">
         {/* 左：项目列表 */}
@@ -436,11 +358,7 @@ export function ProjectWorkbench() {
                     <button type="button" className="text-ink-muted hover:text-ink" onClick={() => {
                       setRecordForm((f) => ({ ...f, taskId: task.id }));
                     }}>为此任务记一条</button>
-                    <button type="button" className="text-ink-muted hover:text-rose-300" onClick={() => run(async () => {
-                      await api.deleteProjectTask(task.id);
-                      await tasksQuery.refetch();
-                      invalidatePlanProjectViews();
-                    })}>删除</button>
+                    <button type="button" className="text-ink-muted hover:text-rose-300" onClick={() => setPendingDeleteTask(task)}>删除</button>
                   </div>
                 </div>
               ))
@@ -545,10 +463,7 @@ export function ProjectWorkbench() {
                     >
                       {record.archived ? "恢复" : "归档"}
                     </button>
-                    <button type="button" className="text-ink-muted hover:text-rose-300" onClick={() => run(async () => {
-                      await api.deleteTaskNote(record.id);
-                      await recordsQuery.refetch();
-                    })}>删除</button>
+                    <button type="button" className="text-ink-muted hover:text-rose-300" onClick={() => setPendingDeleteNote(record)}>删除</button>
                   </div>
                 </article>
               ))
@@ -622,6 +537,43 @@ export function ProjectWorkbench() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={pendingDeleteTask != null}
+        title="彻底删除这个阶段任务？"
+        description={`「${pendingDeleteTask?.title ?? ""}」的备忘会一起删除，工时记录保留。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteTask) {
+            void run(async () => {
+              await api.deleteProjectTask(pendingDeleteTask.id);
+              await tasksQuery.refetch();
+              invalidatePlanProjectViews();
+            });
+          }
+          setPendingDeleteTask(null);
+        }}
+        onClose={() => setPendingDeleteTask(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteNote != null}
+        title="彻底删除这条项目记录？"
+        description={`「${pendingDeleteNote?.content.slice(0, 40) ?? ""}」会被永久删除，无法恢复。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteNote) {
+            void run(async () => {
+              await api.deleteTaskNote(pendingDeleteNote.id);
+              await recordsQuery.refetch();
+            });
+          }
+          setPendingDeleteNote(null);
+        }}
+        onClose={() => setPendingDeleteNote(null)}
+      />
     </div>
   );
 }

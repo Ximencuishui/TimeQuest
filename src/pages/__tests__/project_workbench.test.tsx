@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, ProjectRecord, ProjectTask } from "../../types";
 import { ProjectWorkbench } from "../ProjectWorkbench";
@@ -70,7 +71,9 @@ function renderWorkbench() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ProjectWorkbench />
+      <MemoryRouter>
+        <ProjectWorkbench />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

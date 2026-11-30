@@ -1,9 +1,10 @@
-use rusqlite::Connection;
+use rusqlite::{backup::Backup, backup::StepResult, Connection, OpenFlags};
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
 
 pub struct DbState(pub Mutex<Connection>);
@@ -37,7 +38,10 @@ pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
 /// How many startup copies to leave in `appData/backups`.
 pub const BACKUP_KEEP: usize = 7;
 
-/// Copy an existing `timequest.db` to `backups/timequest_YYYYMMDD_HHMMSS.db`.
+/// How many pre-import copies to leave next to `timequest.db`.
+pub const IMPORT_BACKUP_KEEP: usize = 7;
+
+/// Create a consistent snapshot of an existing `timequest.db` in `appData/backups`.
 /// Missing database is a no-op. After the copy, only the newest [`BACKUP_KEEP`] files remain.
 pub fn backup_db_file(db_path: &Path, now: chrono::DateTime<chrono::Local>) -> Result<(), String> {
     if !db_path.is_file() {
@@ -48,8 +52,8 @@ pub fn backup_db_file(db_path: &Path, now: chrono::DateTime<chrono::Local>) -> R
         .ok_or_else(|| "数据库路径没有父目录".to_string())?;
     let backups = parent.join("backups");
     std::fs::create_dir_all(&backups).map_err(|e| e.to_string())?;
-    let dest = backups.join(backup_file_name(now));
-    std::fs::copy(db_path, &dest).map_err(|e| e.to_string())?;
+    let dest = available_backup_path(&backups.join(backup_file_name(now)))?;
+    backup_db_to(db_path, &dest)?;
     prune_backups(&backups, BACKUP_KEEP)
 }
 
@@ -57,38 +61,166 @@ pub fn backup_file_name(now: chrono::DateTime<chrono::Local>) -> String {
     format!("timequest_{}.db", now.format("%Y%m%d_%H%M%S"))
 }
 
-fn is_startup_backup(path: &Path) -> bool {
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return false;
-    };
-    let Some(stamp) = name
-        .strip_prefix("timequest_")
-        .and_then(|rest| rest.strip_suffix(".db"))
-    else {
-        return false;
-    };
-    let bytes = stamp.as_bytes();
-    bytes.len() == 15
-        && bytes[..8].iter().all(|c| c.is_ascii_digit())
-        && bytes[8] == b'_'
-        && bytes[9..].iter().all(|c| c.is_ascii_digit())
+/// Pick a free path without overwriting an earlier snapshot from the same second.
+pub fn available_backup_path(path: &Path) -> Result<PathBuf, String> {
+    if !path.exists() {
+        return Ok(path.to_path_buf());
+    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| "备份路径没有父目录".to_string())?;
+    let stem = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "备份文件名无效".to_string())?;
+    let extension = path
+        .extension()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "备份扩展名无效".to_string())?;
+    for counter in 1..=1000 {
+        let candidate = parent.join(format!("{stem}_{counter}.{extension}"));
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err("同一秒备份过多，无法创建新备份".to_string())
 }
 
-fn prune_backups(dir: &Path, keep: usize) -> Result<(), String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+/// Back up through SQLite's Online Backup API so committed WAL pages are included.
+/// The destination is built in a unique temp file, checked, then renamed into place.
+pub fn backup_db_to(db_path: &Path, dest: &Path) -> Result<(), String> {
+    if !db_path.is_file() {
+        return Ok(());
+    }
+    if dest.exists() {
+        return Err(format!("备份目标已存在: {}", dest.display()));
+    }
+    let parent = dest
+        .parent()
+        .ok_or_else(|| "备份路径没有父目录".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let temp = dest.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| -> Result<(), String> {
+        let source = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+            .map_err(|e| format!("打开备份源数据库失败: {e}"))?;
+        source
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        let mut target = Connection::open(&temp).map_err(|e| format!("创建临时备份失败: {e}"))?;
+        target
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        {
+            let backup = Backup::new(&source, &mut target)
+                .map_err(|e| format!("初始化 SQLite 备份失败: {e}"))?;
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                match backup.step(100).map_err(|e| e.to_string())? {
+                    StepResult::Done => break,
+                    StepResult::Busy | StepResult::Locked => {
+                        if Instant::now() >= deadline {
+                            return Err("备份源数据库持续繁忙，备份超时".to_string());
+                        }
+                        std::thread::sleep(Duration::from_millis(25));
+                    }
+                    StepResult::More => {}
+                    _ => return Err("SQLite 返回未知备份状态".to_string()),
+                }
+            }
+        }
+        let check: String = target
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .map_err(|e| format!("校验备份失败: {e}"))?;
+        if check != "ok" {
+            return Err(format!("备份完整性校验失败: {check}"));
+        }
+        drop(target);
+        std::fs::rename(&temp, dest).map_err(|e| format!("保存备份失败: {e}"))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
+}
+
+fn startup_backup_sort_key(path: &Path) -> Option<(String, u32)> {
+    let name = path.file_name()?.to_str()?;
+    let stamp = name.strip_prefix("timequest_")?.strip_suffix(".db")?;
+    let (stamp, counter) = if stamp.len() == 15 {
+        (stamp, 0)
+    } else if stamp.len() > 16 && stamp.as_bytes()[15] == b'_' {
+        let suffix = stamp.get(16..)?;
+        if !suffix.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        (stamp.get(..15)?, suffix.parse().ok()?)
+    } else {
+        return None;
+    };
+    let bytes = stamp.as_bytes();
+    if bytes.len() != 15
+        || !bytes[..8].iter().all(|c| c.is_ascii_digit())
+        || bytes[8] != b'_'
+        || !bytes[9..].iter().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    Some((stamp.to_string(), counter))
+}
+
+fn import_backup_sort_key(path: &Path) -> Option<(String, u32)> {
+    let name = path.file_name()?.to_str()?;
+    let stamp = name.strip_prefix("timequest.bak-")?.strip_suffix(".db")?;
+    let (stamp, counter) = if stamp.len() == 14 {
+        (stamp, 0)
+    } else if stamp.len() > 15 && stamp.as_bytes()[14] == b'_' {
+        let suffix = stamp.get(15..)?;
+        if !suffix.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        (stamp.get(..14)?, suffix.parse().ok()?)
+    } else {
+        return None;
+    };
+    if stamp.len() != 14 || !stamp.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some((stamp.to_string(), counter))
+}
+
+fn prune_backup_files(
+    dir: &Path,
+    keep: usize,
+    sort_key: fn(&Path) -> Option<(String, u32)>,
+) -> Result<(), String> {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| path.is_file() && is_startup_backup(path))
+        .filter(|path| path.is_file())
+        .filter_map(|path| sort_key(&path).map(|key| (key, path)))
         .collect();
-    files.sort();
+    files.sort_by(|(left_key, left_path), (right_key, right_path)| {
+        left_key
+            .cmp(right_key)
+            .then_with(|| left_path.cmp(right_path))
+    });
     if files.len() <= keep {
         return Ok(());
     }
     let extra = files.len() - keep;
-    for path in files.into_iter().take(extra) {
+    for (_, path) in files.into_iter().take(extra) {
         std::fs::remove_file(path).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn prune_backups(dir: &Path, keep: usize) -> Result<(), String> {
+    prune_backup_files(dir, keep, startup_backup_sort_key)
+}
+
+pub fn prune_import_backups(dir: &Path, keep: usize) -> Result<(), String> {
+    prune_backup_files(dir, keep, import_backup_sort_key)
 }
 
 pub fn open_db(path: &Path) -> Result<Connection, String> {
@@ -366,7 +498,14 @@ mod tests {
         let root = std::env::temp_dir().join(format!("timequest-backup-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let db = root.join("timequest.db");
-        std::fs::write(&db, b"snapshot").unwrap();
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE snapshot (value TEXT NOT NULL);
+                 INSERT INTO snapshot (value) VALUES ('snapshot');",
+            )
+            .unwrap();
+        }
         let backups = root.join("backups");
         for n in 1..=7 {
             std::fs::create_dir_all(&backups).unwrap();
@@ -382,7 +521,11 @@ mod tests {
         backup_db_file(&db, now).unwrap();
 
         let newest = backups.join(backup_file_name(now));
-        assert_eq!(std::fs::read(&newest).unwrap(), b"snapshot");
+        let snapshot = Connection::open(&newest).unwrap();
+        let value: String = snapshot
+            .query_row("SELECT value FROM snapshot", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(value, "snapshot");
         assert_eq!(
             std::fs::read(backups.join("notes.txt")).unwrap(),
             b"leave-me"
@@ -400,6 +543,119 @@ mod tests {
             .iter()
             .any(|name| name == "timequest_20261106_125908.db"));
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_backup_includes_committed_wal_and_never_overwrites_same_second() {
+        let root =
+            std::env::temp_dir().join(format!("timequest-backup-wal-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let db = root.join("timequest.db");
+        let source = Connection::open(&db).unwrap();
+        source
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA wal_autocheckpoint = 0;
+                 CREATE TABLE ledger (value INTEGER NOT NULL);
+                 INSERT INTO ledger (value) VALUES (41);",
+            )
+            .unwrap();
+        assert!(root.join("timequest.db-wal").is_file());
+
+        let now = local_stamp(2026, 11, 6, 13, 0, 0);
+        backup_db_file(&db, now).unwrap();
+        source
+            .execute("INSERT INTO ledger (value) VALUES (42)", [])
+            .unwrap();
+        backup_db_file(&db, now).unwrap();
+
+        let backups = root.join("backups");
+        let first = Connection::open(backups.join(backup_file_name(now))).unwrap();
+        let first_sum: i64 = first
+            .query_row("SELECT SUM(value) FROM ledger", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            first_sum, 41,
+            "first snapshot must not change retroactively"
+        );
+
+        let second = Connection::open(backups.join("timequest_20261106_130000_1.db")).unwrap();
+        let second_sum: i64 = second
+            .query_row("SELECT SUM(value) FROM ledger", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(second_sum, 83, "committed WAL rows must be in the snapshot");
+
+        drop(first);
+        drop(second);
+        drop(source);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_backups_with_same_second_are_pruned_in_numeric_order() {
+        let root =
+            std::env::temp_dir().join(format!("timequest-backup-order-{}", uuid::Uuid::new_v4()));
+        let backups = root.join("backups");
+        std::fs::create_dir_all(&backups).unwrap();
+        for counter in 0..=11 {
+            let suffix = if counter == 0 {
+                String::new()
+            } else {
+                format!("_{counter}")
+            };
+            std::fs::write(
+                backups.join(format!("timequest_20261106_130000{suffix}.db")),
+                b"backup",
+            )
+            .unwrap();
+        }
+
+        prune_backups(&backups, BACKUP_KEEP).unwrap();
+
+        for counter in 0..=4 {
+            let suffix = if counter == 0 {
+                String::new()
+            } else {
+                format!("_{counter}")
+            };
+            assert!(!backups
+                .join(format!("timequest_20261106_130000{suffix}.db"))
+                .exists());
+        }
+        for counter in 5..=11 {
+            assert!(backups
+                .join(format!("timequest_20261106_130000_{counter}.db"))
+                .exists());
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn import_backups_are_pruned_without_touching_other_files() {
+        let root =
+            std::env::temp_dir().join(format!("timequest-import-backup-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        for n in 1..=8 {
+            std::fs::write(
+                root.join(format!("timequest.bak-2026110{n}120000.db")),
+                b"backup",
+            )
+            .unwrap();
+        }
+        std::fs::write(root.join("notes.txt"), b"leave-me").unwrap();
+
+        prune_import_backups(&root, IMPORT_BACKUP_KEEP).unwrap();
+
+        let kept: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("timequest.bak-") && name.ends_with(".db"))
+            .collect();
+        assert_eq!(kept.len(), IMPORT_BACKUP_KEEP);
+        assert!(!root.join("timequest.bak-20261101120000.db").exists());
+        assert_eq!(std::fs::read(root.join("notes.txt")).unwrap(), b"leave-me");
         let _ = std::fs::remove_dir_all(&root);
     }
 

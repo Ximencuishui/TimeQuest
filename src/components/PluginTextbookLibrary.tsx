@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "../api/tauri";
+import { backendErrorDetail } from "../lib/backendError";
+import { useUiStore } from "../store/ui";
 import {
   usePluginTextbookCatalog,
   useTextbookDownloadMutation,
@@ -18,12 +20,6 @@ const TEXTBOOK_DOWNLOAD_PROGRESS_EVENT = "textbook-download-progress";
 
 /** 一页先出这么多本，剩下的点「更多」再放出来。 */
 const PAGE_SIZE = 60;
-
-function errorText(err: unknown): string {
-  if (typeof err === "string" && err.trim()) return err;
-  if (err instanceof Error && err.message.trim()) return err.message;
-  return "操作失败";
-}
 
 function formatSize(bytes: number): string {
   if (!bytes || bytes <= 0) return "大小未知";
@@ -72,8 +68,7 @@ export function PluginTextbookLibrary({ pluginId }: { pluginId: string }) {
   const [importing, setImporting] = useState<string | null>(null);
   const [imported, setImported] = useState<ImportedBook | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -124,8 +119,6 @@ export function PluginTextbookLibrary({ pluginId }: { pluginId: string }) {
   }, [books, query, stage, subject]);
 
   const onDownload = async (book: CatalogTextbook) => {
-    setError(null);
-    setNotice(null);
     setImported(null);
     setProgress(null);
     try {
@@ -139,7 +132,7 @@ export function PluginTextbookLibrary({ pluginId }: { pluginId: string }) {
       );
       setImported({ book, outline: result.outline });
     } catch (err) {
-      setError(errorText(err));
+      showNotice("error", backendErrorDetail(err, "教材下载或解析失败，请稍后再试。"));
     } finally {
       setImporting(null);
     }
@@ -312,18 +305,6 @@ export function PluginTextbookLibrary({ pluginId }: { pluginId: string }) {
         </button>
       ) : null}
 
-      {error ? (
-        <p className="mt-3 text-sm text-red-400" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {notice ? (
-        <p className="mt-3 text-sm text-emerald-300" role="status">
-          {notice}
-        </p>
-      ) : null}
-
       {imported && wizardOpen ? (
         <TextbookImportWizard
           preloaded={{
@@ -333,8 +314,8 @@ export function PluginTextbookLibrary({ pluginId }: { pluginId: string }) {
           onClose={() => setWizardOpen(false)}
           onCreated={(plannedCount, autoSchedule) => {
             setWizardOpen(false);
-            setError(null);
-            setNotice(
+            showNotice(
+              "success",
               autoSchedule
                 ? `任务创建成功，已生成 ${plannedCount} 个排期`
                 : "任务创建成功",

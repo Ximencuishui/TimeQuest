@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Layout } from "../Layout";
@@ -54,29 +54,30 @@ describe("Layout toolbox navigation", () => {
       "href",
       "/toolbox",
     );
-    // 工具箱是独立的一页，不是需要点开的折叠分组。
     expect(
       container.querySelector('[data-testid="toolbox-nav-toggle"]'),
     ).not.toBeInTheDocument();
   });
 
-  it("layout_hides_the_mistake_book_from_the_main_navigation", () => {
+  it("layout_promotes_the_mistake_book_to_the_main_navigation", () => {
     const { container } = renderLayout("/mistakes");
 
     const sidebar = container.querySelector("aside") as HTMLElement;
-    expect(
-      within(sidebar).queryByRole("link", { name: "错题本" }),
-    ).not.toBeInTheDocument();
-    // 错题本自己的页面还在，只是入口挪进了工具箱。
+    expect(within(sidebar).getByRole("link", { name: "错题本" })).toHaveAttribute(
+      "href",
+      "/mistakes",
+    );
     expect(screen.getByText("错题本内容")).toBeInTheDocument();
   });
 
-  it("layout_keeps_a_toolbox_entry_in_the_bottom_bar", () => {
+  it("layout_keeps_a_toolbox_entry_in_the_more_menu", () => {
     renderLayout();
 
-    const bottomLinks = screen
-      .getAllByRole("link")
-      .filter((link) => link.getAttribute("href") === "/toolbox");
-    expect(bottomLinks.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId("mobile-more-toggle"));
+    const menu = screen.getByTestId("mobile-more-menu");
+    expect(within(menu).getByRole("link", { name: "工具箱" })).toHaveAttribute(
+      "href",
+      "/toolbox",
+    );
   });
 });

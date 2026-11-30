@@ -8,8 +8,12 @@ import { KnowledgePointDrawer, type KnowledgeTask } from "../components/Knowledg
 import { CompleteDialog } from "../components/CompleteDialog";
 import { RescheduleDialog } from "../components/RescheduleDialog";
 import { Modal } from "../components/Modal";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useUiStore } from "../store/ui";
 import { TimeRangeField } from "../components/TimeRangeField";
 import { TodayTimeline } from "../components/TodayTimeline";
+import { LoadingState } from "../components/StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 import { useCurrentTime } from "../hooks/useCurrentTime";
 import { useNotes } from "../hooks/useNotes";
 import { useTasks } from "../hooks/useTasks";
@@ -83,6 +87,7 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
   const [conflictPrompt, setConflictPrompt] = useState<TaskSession[] | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TaskSession | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   const conflicts = useMemo(() => {
     const planned = sessions.filter((s) => s.status === "planned");
@@ -161,7 +166,7 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
       }
       await doCreate();
     } catch (cause) {
-      setActionError(String(cause));
+      showNotice("error", backendErrorDetail(cause, "排期创建失败，请稍后再试。"));
     }
   }
 
@@ -172,7 +177,7 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
       await remove.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
     } catch (cause) {
-      setActionError(String(cause));
+      setActionError(backendErrorDetail(cause, "删除排期失败，请稍后再试。"));
       setDeleteTarget(null);
     }
   }
@@ -218,7 +223,7 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl">
-          {view === "calendar" ? "日历" : "今日计划"}
+          {view === "calendar" ? "日历" : "今日任务"}
         </h1>
         {view === "day" ? (
           <div className="flex items-center gap-2">
@@ -269,12 +274,12 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
         <>
           {conflicts.size > 0 ? (
             <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-              有 {conflicts.size} 个排期时段重叠（仅提示，不阻止保存）。
+              有 {conflicts.size} 条排期的时间重叠（仅提示，不阻止保存）。
             </div>
           ) : null}
 
           {isLoading ? (
-            <p className="text-ink-muted">加载中…</p>
+            <LoadingState />
           ) : sorted.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/10 p-10 text-center">
               <p className="text-ink-muted">这一天还没有排期。</p>
@@ -400,7 +405,7 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
                   />
                   {/* 轮次编号对用户没意义，直接告诉他这一场算哪一轮。 */}
                   <span className="mt-1 block text-[11px] text-ink-muted/70">
-                    这一场算作：{roundName(form.round)}
+                    这条排期算作：{roundName(form.round)}
                   </span>
                 </label>
                 <label className="block">
@@ -426,7 +431,7 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
 
       <Modal
         open={conflictPrompt != null}
-        title="时段重叠"
+        title="排期时间重叠"
         onClose={() => setConflictPrompt(null)}
         footer={
           <>
@@ -460,44 +465,28 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
         </ul>
       </Modal>
 
-      <Modal
+      <ConfirmDialog
         open={deleteTarget != null}
         title="删除这条排期？"
-        onClose={() => setDeleteTarget(null)}
-        footer={
+        description={
           <>
-            <button
-              type="button"
-              className="rounded-lg px-3 py-2 text-ink-muted hover:bg-white/5"
-              onClick={() => setDeleteTarget(null)}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-50"
-              disabled={remove.isPending}
-              onClick={() => void confirmDelete()}
-            >
-              删除
-            </button>
+            <p>
+              {deleteTarget
+                ? `${deleteTarget.task_title ?? "这条排期"} · ${deleteTarget.start_time} – ${deleteTarget.end_time}`
+                : ""}
+            </p>
+            <p className="mt-2 text-ink-muted">
+              删除后不再出现在今日任务里。已经完成、有学习记录的排期不能删。
+            </p>
           </>
         }
-      >
-        <p className="text-sm text-ink-muted">
-          {deleteTarget
-            ? `${deleteTarget.task_title ?? "这条排期"} · ${deleteTarget.start_time} – ${deleteTarget.end_time}`
-            : ""}
-        </p>
-        <p className="mt-2 text-sm text-ink-muted">
-          删除后不再出现在今日计划里。已经完成、有学习记录的排期不能删。
-        </p>
-        {actionError ? (
-          <p className="mt-2 text-sm text-amber-200" role="alert">
-            {actionError}
-          </p>
-        ) : null}
-      </Modal>
+        confirmLabel="删除排期"
+        tone="danger"
+        busy={remove.isPending}
+        error={actionError}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => setDeleteTarget(null)}
+      />
 
       <CompleteDialog
         session={completeTarget}

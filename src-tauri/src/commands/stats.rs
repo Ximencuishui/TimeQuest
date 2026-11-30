@@ -113,6 +113,7 @@ pub async fn stats_plan_vs_actual_impl(
                  SUM(duration_min) AS actual_min
           FROM actual_logs
           WHERE date >= ? AND date <= ? AND tag_type = 'study'
+            AND project_id IS NULL
           GROUP BY COALESCE(subject, '未分类')
         ),
         keys AS (
@@ -165,6 +166,7 @@ pub async fn stats_method_share_impl(
         "SELECT COALESCE(method,'未填') AS method, SUM(duration_min) AS duration_min
          FROM actual_logs
          WHERE date >= ?1 AND date <= ?2 AND tag_type = 'study'
+           AND project_id IS NULL
          GROUP BY COALESCE(method,'未填')
          ORDER BY duration_min DESC",
     )
@@ -200,7 +202,7 @@ pub async fn stats_tag_type_totals_impl(
     let rows = sqlx::query_as::<_, (String, i64)>(
         "SELECT tag_type, SUM(duration_min) AS duration_min
          FROM actual_logs
-         WHERE date >= ?1 AND date <= ?2
+         WHERE date >= ?1 AND date <= ?2 AND project_id IS NULL
          GROUP BY tag_type",
     )
     .bind(from)

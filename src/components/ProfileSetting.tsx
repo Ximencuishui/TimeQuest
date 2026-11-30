@@ -1,20 +1,23 @@
 import { useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { readFile } from "@tauri-apps/plugin-fs";
+import { readFile, stat } from "@tauri-apps/plugin-fs";
 import { useGoalMutations, useGoals } from "../hooks/useGoals";
 import { usePlugins } from "../hooks/usePlugins";
 import { useSubjectMutations, useSubjects } from "../hooks/useSubjects";
 import { useActiveTrack } from "../hooks/useTracks";
 import { useUpdateUserProfile, useUserProfile } from "../hooks/useUserProfile";
+import { backendErrorDetail } from "../lib/backendError";
 import { DEFAULT_EXAM_DATE, DEFAULT_GOAL_NAME } from "../lib/constants";
 import { resolveDateRule } from "../lib/examDate";
 import { resolvePrimaryGoal } from "../lib/goals";
 import { dateRuleForTrack } from "../lib/track";
 import type { Subject, UserProfile } from "../types";
 import { RegionSelect } from "./RegionSelect";
+import { ConfirmDialog } from "./ConfirmDialog";
 import {
   DEFAULT_USER_PROFILE,
   GRADES,
+  avatarSizeError,
   parseProfileDraft,
   profileToDraft,
   targetHint,
@@ -115,6 +118,8 @@ export function ProfileSetting() {
   const [subjectDrafts, setSubjectDrafts] = useState<Record<number, SubjectDraft>>({});
   const [error, setError] = useState("");
   const [pendingExamDate, setPendingExamDate] = useState<string | null>(null);
+  const [pendingSubject, setPendingSubject] = useState<Subject | null>(null);
+  const [subjectError, setSubjectError] = useState<string | null>(null);
   const view = draft ?? profileToDraft(data ?? DEFAULT_USER_PROFILE);
   const parsed = parseProfileDraft(view);
   const savedGrade = (data ?? DEFAULT_USER_PROFILE).grade;
@@ -175,7 +180,7 @@ export function ProfileSetting() {
   };
 
   const dropSubject = (subject: Subject) => {
-    removeSubject.mutate(subject.id);
+    setPendingSubject(subject);
   };
 
   const applyAvatar = (avatar: string | null) => {
@@ -191,7 +196,18 @@ export function ProfileSetting() {
         ],
       });
       if (typeof selected !== "string" || !selected) return;
+      const info = await stat(selected);
+      const sizeError = avatarSizeError(info.size);
+      if (sizeError) {
+        setError(sizeError);
+        return;
+      }
       const bytes = await readFile(selected);
+      const readError = avatarSizeError(bytes.byteLength);
+      if (readError) {
+        setError(readError);
+        return;
+      }
       applyAvatar(await fileToAvatar(bytes, mimeFromPath(selected)));
     } catch {
       fileRef.current?.click();
@@ -200,7 +216,17 @@ export function ProfileSetting() {
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    const sizeError = avatarSizeError(file.size);
+    if (sizeError) {
+      setError(sizeError);
+      return;
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const readError = avatarSizeError(bytes.byteLength);
+    if (readError) {
+      setError(readError);
+      return;
+    }
     applyAvatar(await fileToAvatar(bytes, file.type || "image/png"));
   };
 
@@ -254,7 +280,7 @@ export function ProfileSetting() {
     try {
       await saveProfile(parsed.profile, null);
     } catch (e) {
-      setError(String(e));
+      setError(backendErrorDetail(e, "保存失败，请稍后再试。"));
     }
   };
 
@@ -264,7 +290,7 @@ export function ProfileSetting() {
     try {
       await saveProfile(parsed.profile, pendingExamDate);
     } catch (e) {
-      setError(String(e));
+      setError(backendErrorDetail(e, "更新目标日期失败，请稍后再试。"));
     }
   };
 
@@ -479,35 +505,36 @@ export function ProfileSetting() {
         >
           保存档案
         </button>
-        {pendingExamDate ? (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="grade-exam-date-title"
-            className="rounded-xl border border-white/10 bg-surface p-3 text-sm"
-          >
-            <p id="grade-exam-date-title">年级会改目标日期</p>
-            <p className="mt-1 text-ink-muted">
-              年级改为「{view.grade}」后，目标日期将改为 {pendingExamDate}。
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className="rounded-lg bg-accent px-3 py-1.5 text-sm text-white"
-                onClick={() => void confirmGradeDate()}
-              >
-                更新目标日期
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
-                onClick={dismissGradePrompt}
-              >
-                取消
-              </button>
-            </div>
-          </div>
-        ) : null}
+        <ConfirmDialog
+          open={pendingExamDate != null}
+          title="年级会改目标日期"
+          description={`年级改为「${view.grade}」后，目标日期将改为 ${pendingExamDate ?? ""}。`}
+          confirmLabel="更新目标日期"
+          onConfirm={() => void confirmGradeDate()}
+          onClose={dismissGradePrompt}
+        />
+        <ConfirmDialog
+          open={pendingSubject != null}
+          title="彻底删除这个科目？"
+          description={`「${pendingSubject?.label ?? ""}」会被永久删除，关联的目标与成绩不再可用，无法恢复。`}
+          confirmLabel="彻底删除"
+          tone="danger"
+          error={subjectError}
+          onConfirm={async () => {
+            if (!pendingSubject) return;
+            try {
+              await removeSubject.mutateAsync(pendingSubject.id);
+              setSubjectError(null);
+              setPendingSubject(null);
+            } catch (e) {
+              setSubjectError(backendErrorDetail(e, "删除失败，请稍后再试。"));
+            }
+          }}
+          onClose={() => {
+            setSubjectError(null);
+            setPendingSubject(null);
+          }}
+        />
         {error ? <p className="text-sm text-ink-muted">{error}</p> : null}
       </form>
     </section>

@@ -9,6 +9,7 @@ import { DesktopWidgetToggle } from "../components/DesktopWidgetToggle";
 import { DailyMotivation } from "../components/DailyMotivation";
 import { DashboardSprintRoadmap } from "../components/SprintRoadmap";
 import { StatusBar } from "../components/StatusBar";
+import { LoadingState } from "../components/StateViews";
 import { SessionCard } from "../components/SessionCard";
 import { useSessionsByDate } from "../hooks/useSessions";
 import { todayStr } from "../lib/date";
@@ -44,7 +45,7 @@ export function Dashboard() {
           </Link>
         </div>
         {isLoading ? (
-          <p className="text-sm text-ink-muted">加载中…</p>
+          <LoadingState compact />
         ) : planned.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-ink-muted">
             今日暂无待完成排期。

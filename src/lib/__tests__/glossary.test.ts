@@ -64,6 +64,9 @@ describe("术语词条", () => {
         "completion_rate",
         "remaining",
         "rescheduled",
+        "track",
+        "note_kinds",
+        "deletion",
       ]),
     );
   });

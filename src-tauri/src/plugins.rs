@@ -777,6 +777,24 @@ pub fn plugin_option_key(plugin_id: &str, key: &str) -> String {
     format!("{PLUGIN_OPTION_PREFIX}{plugin_id}.{key}")
 }
 
+/// 判断一条 `app_settings` 是否是插件密钥。
+/// 未知插件或未知选项按敏感内容处理，避免新增 secret 类型时漏进备份。
+pub fn is_secret_plugin_option_key(key: &str) -> bool {
+    let Some(raw) = key.strip_prefix(PLUGIN_OPTION_PREFIX) else {
+        return false;
+    };
+    let Some((plugin_id, option_key)) = raw.rsplit_once('.') else {
+        return true;
+    };
+    match builtin_package(plugin_id) {
+        Ok(Some((package, _))) => package
+            .options
+            .iter()
+            .any(|option| option.key == option_key && option.secret),
+        _ => true,
+    }
+}
+
 /// 读插件选项：没设置过就用包里的默认值。
 pub fn plugin_options_impl(
     conn: &Connection,

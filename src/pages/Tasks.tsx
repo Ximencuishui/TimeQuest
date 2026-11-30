@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { KnowledgePointDrawer, type KnowledgeTask } from "../components/KnowledgePointDrawer";
 import { PlanCalendarView } from "../components/PlanCalendarView";
 import { PlanFishboneView } from "../components/PlanFishboneView";
@@ -10,6 +10,7 @@ import { TaskGridView } from "../components/TaskGridView";
 import { TaskListView } from "../components/TaskListView";
 import { TaskFormModal, type TaskFormValues } from "../components/TaskFormModal";
 import { TextbookImportWizard } from "../components/TextbookImportWizard";
+import { LoadingState } from "../components/StateViews";
 import { useCurrentTime } from "../hooks/useCurrentTime";
 import { usePlanProjectTasks, useProjectGanttRows } from "../hooks/useProjects";
 import { useSessionsInRange } from "../hooks/useSessions";
@@ -42,6 +43,7 @@ export function Tasks() {
   const today = toIsoDate(now);
   const taskView = useUiStore((s) => s.taskView);
   const setTaskView = useUiStore((s) => s.setTaskView);
+  const showNotice = useUiStore((s) => s.showNotice);
   // 项目阶段任务不参与学科/课本/轮次筛选；各视图按需拉取。
   const { data: projectGanttRows = [] } = useProjectGanttRows(taskView === "gantt");
   const { data: planProjectTasks = [] } = usePlanProjectTasks(
@@ -51,14 +53,7 @@ export function Tasks() {
   const [open, setOpen] = useState(false);
   const [knowledgeTask, setKnowledgeTask] = useState<KnowledgeTask | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [filter, setFilter] = useState<PlanFilter>(emptyPlanFilter());
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2800);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   // 标签来自全部任务，筛选只影响显示，不影响标签本身。
   const tags = useMemo(
@@ -202,7 +197,7 @@ export function Tasks() {
       </div>
 
       {isLoading ? (
-        <p className="text-ink-muted">加载中…</p>
+        <LoadingState />
       ) : taskView === "list" ? (
         <>
           <TaskListView
@@ -240,7 +235,7 @@ export function Tasks() {
 
       {showTrash ? (
         <RecycleBin
-          onRestored={(task) => setToast(`「${task.title}」已找回来了。`)}
+          onRestored={(task) => showNotice("success", `「${task.title}」已找回来了。`)}
         />
       ) : null}
 
@@ -255,20 +250,13 @@ export function Tasks() {
         />
       ) : null}
 
-      {toast ? (
-        <p
-          role="status"
-          className="fixed left-1/2 top-4 z-[60] -translate-x-1/2 rounded-lg border border-accent/40 bg-surface-2 px-4 py-2 text-sm text-ink shadow-lg"
-        >
-          {toast}
-        </p>
-      ) : null}
       {importOpen ? (
         <TextbookImportWizard
           onClose={() => setImportOpen(false)}
           onCreated={(plannedCount, autoSchedule, lastPlannedDate) => {
             setImportOpen(false);
-            setToast(
+            showNotice(
+              "success",
               autoSchedule
                 ? `任务创建成功，已生成 ${plannedCount} 个排期${
                     lastPlannedDate

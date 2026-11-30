@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TimeRangeField } from "../TimeRangeField";
+import { useUiStore } from "../../store/ui";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -207,7 +208,9 @@ describe("常用时长编辑器", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     // 排期已经改了、设置没存上：得说清楚，不能悄悄关窗装作保存成功。
-    expect(await screen.findByRole("alert")).toHaveTextContent("排期已改成功");
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toMatch(/排期已改成功/);
+    });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 

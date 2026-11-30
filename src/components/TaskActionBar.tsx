@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTaskMutations } from "../hooks/useTasks";
 import type { Task } from "../types";
-import { Modal } from "./Modal";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { backendErrorDetail } from "../lib/backendError";
 import { TaskFormModal, type TaskFormValues } from "./TaskFormModal";
 
 /**
@@ -68,13 +69,7 @@ export function TaskActionBar({
       setConfirming(false);
       onDeleted?.();
     } catch (err) {
-      setError(
-        typeof err === "string" && err.trim()
-          ? err
-          : err instanceof Error && err.message.trim()
-            ? err.message
-            : "删除失败，请稍后再试。",
-      );
+      setError(backendErrorDetail(err, "删除失败，请稍后再试。"));
     }
   };
 
@@ -125,42 +120,26 @@ export function TaskActionBar({
         />
       ) : null}
 
-      <Modal
+      <ConfirmDialog
         open={confirming}
         title="把任务移到回收站？"
-        onClose={() => setConfirming(false)}
-        footer={
+        description={
           <>
-            <button
-              type="button"
-              className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-ink-muted hover:bg-white/5"
-              onClick={() => setConfirming(false)}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="rounded-lg bg-rose-500 px-3 py-1.5 text-sm text-white hover:bg-rose-400 disabled:opacity-50"
-              disabled={remove.isPending}
-              onClick={() => void confirmDelete()}
-            >
-              移到回收站
-            </button>
+            <p>
+              「{task.title}」会从计划里收起来，排期和学习记录都留着，之后可以在总计划页的「回收站」里随时找回来。
+            </p>
+            <p className="mt-2 text-ink-muted">
+              如果只是暂时不学，用「搁置」就好：它会留在计划里原位，随时能接着推进。
+            </p>
           </>
         }
-      >
-        <p className="text-sm text-ink">
-          「{task.title}」会从计划里收起来，排期和学习记录都留着，之后可以在总计划页的「回收站」里随时找回来。
-        </p>
-        <p className="mt-2 text-sm text-ink-muted">
-          如果只是暂时不学，用「搁置」就好：它会留在计划里原位，随时能接着推进。
-        </p>
-        {error ? (
-          <p role="alert" className="mt-2 text-sm text-rose-300">
-            {error}
-          </p>
-        ) : null}
-      </Modal>
+        confirmLabel="移到回收站"
+        tone="danger"
+        busy={remove.isPending}
+        error={error}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => setConfirming(false)}
+      />
     </>
   );
 }

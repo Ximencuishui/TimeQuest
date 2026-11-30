@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  AVATAR_MAX_BYTES,
   DEFAULT_USER_PROFILE,
+  avatarSizeError,
   canonicalProvince,
   parseProfileDraft,
   profileLine,
@@ -77,5 +79,11 @@ describe("profile line", () => {
     });
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.message).toContain("总分目标");
+  });
+
+  it("头像大小上限允许边界值并拒绝超限文件", () => {
+    expect(avatarSizeError(AVATAR_MAX_BYTES)).toBeNull();
+    expect(avatarSizeError(AVATAR_MAX_BYTES + 1)).toContain("10 MB");
+    expect(avatarSizeError(Number.NaN)).toContain("10 MB");
   });
 });

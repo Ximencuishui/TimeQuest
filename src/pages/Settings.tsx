@@ -9,7 +9,6 @@ import { APP_FULL_NAME, APP_NAME } from "../lib/constants";
 import { useUiStore } from "../store/ui";
 import type { Goal } from "../types";
 import { useGoalMutations, useGoals } from "../hooks/useGoals";
-import { useAchievements, useUserStats } from "../hooks/useStats";
 import { useAppSetting, useSetSetting } from "../hooks/useAppSetting";
 import { todayStr } from "../lib/date";
 import { dailyMotivation } from "../lib/motivation";
@@ -21,6 +20,8 @@ import { DailyPlanSetting } from "../components/DailyPlanSetting";
 import { TimePresetEditor } from "../components/TimePresetEditor";
 import { DurationPresetEditor } from "../components/DurationPresetEditor";
 import { GlossaryList } from "../components/GlossaryList";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { backendErrorDetail } from "../lib/backendError";
 import { useHasMockData } from "../hooks/useMockData";
 import { useTimePresets } from "../hooks/useTimePresets";
 import { formatTimePresetLabel, summarizeTimeShift } from "../lib/timePresets";
@@ -137,13 +138,13 @@ function CelebrationsSetting() {
 function TimePresetsSetting() {
   const { presets } = useTimePresets();
   const [editorOpen, setEditorOpen] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   return (
     <section className="space-y-3 rounded-2xl border border-white/5 bg-surface-2/80 p-4">
       <h2 className="font-display text-lg">常用时段</h2>
       <p className="text-xs text-ink-muted">
-        排期时点一下就能填好一整块时间。改完保存后全局生效：今天及以后排在这个旧时段上的场次会一起挪到新时段，已完成的历史不动。
+        排期时点一下就能填好一整块时间。改完保存后全局生效：今天及以后排在这个旧时段上的排期会一起挪到新时段，已完成的历史不动。
       </p>
       <div className="flex flex-wrap gap-1.5">
         {presets.length === 0 ? (
@@ -165,12 +166,11 @@ function TimePresetsSetting() {
       >
         编辑常用时段
       </button>
-      {summary ? <p className="text-xs text-ink-muted">{summary}</p> : null}
       <TimePresetEditor
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         onSaved={(result) => {
-          setSummary(summarizeTimeShift(result));
+          showNotice("success", summarizeTimeShift(result));
         }}
       />
     </section>
@@ -186,14 +186,14 @@ function TimePresetsSetting() {
 function DurationPresetsSetting() {
   const { presets } = useDurationPresets();
   const [editorOpen, setEditorOpen] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   return (
     <section className="space-y-3 rounded-2xl border border-white/5 bg-surface-2/80 p-4">
       <h2 className="font-display text-lg">常用时长</h2>
       <p className="text-xs text-ink-muted">
         默认按番茄钟算法推荐（25 分钟专注 + 5 分钟短休息，4 个番茄一轮）。
-        改完保存后全局生效：今天及以后排在这个旧时长上的场次会一起改成新时长，已完成的历史不动。
+        改完保存后全局生效：今天及以后排在这个旧时长上的排期会一起改成新时长，已完成的历史不动。
       </p>
       <div className="flex flex-wrap gap-1.5">
         {presets.length === 0 ? (
@@ -215,12 +215,11 @@ function DurationPresetsSetting() {
       >
         编辑常用时长
       </button>
-      {summary ? <p className="text-xs text-ink-muted">{summary}</p> : null}
       <DurationPresetEditor
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         onSaved={(result) => {
-          setSummary(summarizeDurationShift(result));
+          showNotice("success", summarizeDurationShift(result));
         }}
       />
     </section>
@@ -273,21 +272,21 @@ export function Settings() {
   const setAlwaysOnTop = useUiStore((s) => s.setAlwaysOnTop);
   const notificationsEnabled = useUiStore((s) => s.notificationsEnabled);
   const setNotificationsEnabled = useUiStore((s) => s.setNotificationsEnabled);
-  const { data: stats } = useUserStats();
-  const { data: achievementsData } = useAchievements();
-  // 防御后端异常返回 null：achievements.length 抛错会让整棵树卸载白屏。
-  const achievements = achievementsData ?? [];
+  const showNotice = useUiStore((s) => s.showNotice);
   const { data: hasMock } = useHasMockData();
   const queryClient = useQueryClient();
   const mockHighlighted = hasMock === true;
 
   const [newName, setNewName] = useState("");
   const [newDate, setNewDate] = useState("");
-  const [msg, setMsg] = useState("");
   const [pendingDate, setPendingDate] = useState<{
     id: number;
     date: string;
   } | null>(null);
+  const [pendingGoal, setPendingGoal] = useState<Goal | null>(null);
+  const [goalError, setGoalError] = useState<string | null>(null);
+  const [pendingImportPath, setPendingImportPath] = useState<string | null>(null);
+  const [clearMockOpen, setClearMockOpen] = useState(false);
   // 名称框先在本地改，失焦时才写库：每敲一个字写一次数据库太吵。
   const [nameDraft, setNameDraft] = useState<{
     id: number;
@@ -360,9 +359,9 @@ export function Settings() {
       });
       if (!path) return;
       await writeTextFile(path, json);
-      setMsg("导出成功。文件包含个人学习数据，请妥善保管。");
+      showNotice("success", "导出成功。文件包含个人学习数据，请妥善保管。");
     } catch (e) {
-      setMsg(`导出失败：${String(e)}`);
+      showNotice("error", backendErrorDetail(e, "导出失败，请重试。"));
     }
   };
 
@@ -373,30 +372,29 @@ export function Settings() {
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!path || Array.isArray(path)) return;
-      if (
-        !window.confirm(
-          "导入将覆盖当前数据（导入前会自动备份）。确认继续？",
-        )
-      ) {
-        return;
-      }
+      setPendingImportPath(path);
+    } catch (e) {
+      showNotice("error", backendErrorDetail(e, "没能打开文件，请重试。"));
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!pendingImportPath) return;
+    const path = pendingImportPath;
+    setPendingImportPath(null);
+    try {
       const json = await readTextFile(path);
       await api.importJson(json);
-      setMsg("导入成功，请刷新页面。");
-      window.location.reload();
+      // 内存态 Toast 经不起 reload；改用缓存失效刷新，让用户真能看到结果。
+      await queryClient.invalidateQueries();
+      showNotice("success", "导入成功。");
     } catch (e) {
-      setMsg(`导入失败：${String(e)}`);
+      showNotice("error", backendErrorDetail(e, "导入失败，请检查备份文件后重试。"));
     }
   };
 
   const clearMock = async () => {
-    if (
-      !window.confirm(
-        "将删除所有演示任务、排期和考试成绩。真实记录会保留。如果除此之外没有真实记录，经验和连击会回到起点。确认清除？",
-      )
-    ) {
-      return;
-    }
+    setClearMockOpen(false);
     try {
       await api.clearMockData();
       await queryClient.invalidateQueries({ queryKey: ["hasMockData"] });
@@ -406,9 +404,9 @@ export function Settings() {
       await queryClient.invalidateQueries({ queryKey: ["user-stats"] });
       await queryClient.invalidateQueries({ queryKey: ["examRecords"] });
       await queryClient.invalidateQueries({ queryKey: ["stats"] });
-      setMsg("演示数据已清除。");
+      showNotice("success", "演示数据已清除。");
     } catch (e) {
-      setMsg(`清除失败：${String(e)}`);
+      showNotice("error", backendErrorDetail(e, "清除失败，请重试。"));
     }
   };
 
@@ -419,10 +417,30 @@ export function Settings() {
         <p className="mt-1 text-sm text-ink-muted">{APP_FULL_NAME}</p>
       </div>
 
+      <nav aria-label="设置分区" className="flex flex-wrap gap-2">
+        {[
+          ["setting-profile", "档案与方向"],
+          ["setting-goals", "目标与计划"],
+          ["setting-system", "系统偏好"],
+          ["setting-data", "数据"],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className="rounded-full border border-white/10 px-3 py-1 text-xs text-ink-muted hover:border-accent/40 hover:text-ink"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      <div id="setting-profile" className="scroll-mt-4 space-y-8">
       <TrackSetting />
 
       <ProfileSetting />
+      </div>
 
+      <div id="setting-goals" className="scroll-mt-4 space-y-8">
       <section className="rounded-2xl border border-white/5 bg-surface-2/80 p-4">
         <h2 className="font-display text-lg">考试目标</h2>
         <p className="mt-1 text-xs text-ink-muted">
@@ -458,7 +476,7 @@ export function Settings() {
                 <button
                   type="button"
                   className="text-ink-muted hover:text-ink"
-                  onClick={() => remove.mutate(goal.id)}
+                  onClick={() => setPendingGoal(goal)}
                 >
                   删除
                 </button>
@@ -466,35 +484,36 @@ export function Settings() {
             </li>
           ))}
         </ul>
-        {pendingDate ? (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="past-exam-date-title"
-            className="mt-3 rounded-xl border border-white/10 bg-surface p-3 text-sm"
-          >
-            <p id="past-exam-date-title">这个日期已过去</p>
-            <p className="mt-1 text-ink-muted">
-              倒计时将显示「已到达」。确认仍使用这个日期吗？
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className="rounded-lg bg-accent px-3 py-1.5 text-sm text-white"
-                onClick={confirmPastDate}
-              >
-                确认
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
-                onClick={() => setPendingDate(null)}
-              >
-                取消
-              </button>
-            </div>
-          </div>
-        ) : null}
+        <ConfirmDialog
+          open={pendingDate != null}
+          title="这个日期已过去"
+          description="倒计时将显示「已到达」。确认仍使用这个日期吗？"
+          confirmLabel="仍使用"
+          onConfirm={confirmPastDate}
+          onClose={() => setPendingDate(null)}
+        />
+        <ConfirmDialog
+          open={pendingGoal != null}
+          title="彻底删除这个考试目标？"
+          description={`「${pendingGoal?.name ?? ""}」及其倒计时会被永久删除，无法恢复。`}
+          confirmLabel="彻底删除"
+          tone="danger"
+          error={goalError}
+          onConfirm={async () => {
+            if (!pendingGoal) return;
+            try {
+              await remove.mutateAsync(pendingGoal.id);
+              setGoalError(null);
+              setPendingGoal(null);
+            } catch (e) {
+              setGoalError(backendErrorDetail(e, "删除失败，请稍后再试。"));
+            }
+          }}
+          onClose={() => {
+            setGoalError(null);
+            setPendingGoal(null);
+          }}
+        />
         <div className="mt-3 flex flex-wrap gap-2">
           <input
             placeholder="名称（如模考）"
@@ -539,7 +558,9 @@ export function Settings() {
       <AutoScheduleSetting />
 
       <GlossaryList />
+      </div>
 
+      <div id="setting-system" className="scroll-mt-4 space-y-8">
       <section className="rounded-2xl border border-white/5 bg-surface-2/80 p-4 space-y-3">
         <h2 className="font-display text-lg">窗口与托盘</h2>
         <label className="flex items-center gap-2 text-sm">
@@ -576,7 +597,9 @@ export function Settings() {
       </section>
 
       <CelebrationsSetting />
+      </div>
 
+      <div id="setting-data" className="scroll-mt-4">
       <section className="rounded-2xl border border-white/5 bg-surface-2/80 p-4">
         <h2 className="font-display text-lg">数据管理</h2>
         <p className="mt-1 text-xs text-ink-muted">
@@ -608,7 +631,7 @@ export function Settings() {
                 ? "rounded-lg bg-accent px-3 py-2 text-sm text-white"
                 : "rounded-lg border border-white/15 px-3 py-2 text-sm text-ink-muted"
             }
-            onClick={() => void clearMock()}
+            onClick={() => setClearMockOpen(true)}
           >
             清除所有演示数据
           </button>
@@ -618,32 +641,27 @@ export function Settings() {
             当前有演示数据。清除只会去掉这些演示记录。
           </p>
         ) : null}
-        {msg ? <p className="mt-3 text-sm text-ink-muted">{msg}</p> : null}
       </section>
+      </div>
 
-      <section className="rounded-2xl border border-white/5 bg-surface-2/80 p-4">
-        <h2 className="font-display text-lg">进度概览</h2>
-        {stats ? (
-          <p className="mt-2 text-sm text-ink-muted">
-            Lv.{stats.current_level} · {stats.total_xp} XP · 连击{" "}
-            {stats.current_streak}（最长 {stats.longest_streak}）
-          </p>
-        ) : null}
-        <ul className="mt-3 space-y-1 text-sm">
-          {achievements.length === 0 ? (
-            <li className="text-ink-muted">尚未解锁成就</li>
-          ) : (
-            achievements.map((a) => (
-              <li key={a.achievement_id}>
-                {a.name ?? a.achievement_id}
-                <span className="ml-2 text-xs text-ink-muted">
-                  {a.unlocked_at}
-                </span>
-              </li>
-            ))
-          )}
-        </ul>
-      </section>
+      <ConfirmDialog
+        open={pendingImportPath != null}
+        title="确认导入备份？"
+        description="导入会覆盖当前数据（导入前会自动备份）。确认继续？"
+        confirmLabel="确认导入"
+        tone="danger"
+        onConfirm={() => void confirmImport()}
+        onClose={() => setPendingImportPath(null)}
+      />
+      <ConfirmDialog
+        open={clearMockOpen}
+        title="彻底删除演示数据？"
+        description="将删除所有演示任务、排期和考试成绩，真实记录会保留。如果除此之外没有真实记录，经验和连击会回到起点。"
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => void clearMock()}
+        onClose={() => setClearMockOpen(false)}
+      />
 
       <p className="text-center text-xs text-ink-muted">
         {APP_NAME} v{pkg.version} · 本地优先 · 无账号

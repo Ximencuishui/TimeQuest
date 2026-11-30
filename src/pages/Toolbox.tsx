@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { usePlugins } from "../hooks/usePlugins";
+import { EmptyState, ErrorState, LoadingState } from "../components/StateViews";
 import type { PluginInfo } from "../types";
 
 /** 内置工具：不装插件也能用，图标点进去就是那个工具。 */
@@ -88,11 +89,11 @@ export function Toolbox() {
           从 TimeQuest 插件仓库下载。点图标看详情并安装。
         </p>
         {isLoading ? (
-          <p className="mt-3 text-sm text-ink-muted">加载中…</p>
+          <LoadingState compact />
         ) : isError ? (
-          <p className="mt-3 text-sm text-ink-muted">插件列表加载失败，稍后再试。</p>
+          <ErrorState>插件列表加载失败，稍后再试。</ErrorState>
         ) : plugins.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-muted">插件仓库暂时是空的。</p>
+          <EmptyState title="插件仓库暂时是空的" />
         ) : (
           <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
             {plugins.map((plugin) => (

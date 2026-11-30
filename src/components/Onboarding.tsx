@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/tauri";
+import { backendErrorDetail } from "../lib/backendError";
 import { useAppSetting, useSetSetting } from "../hooks/useAppSetting";
 import { usePlugins } from "../hooks/usePlugins";
 import { useSubjects } from "../hooks/useSubjects";
@@ -197,7 +198,7 @@ function Onboarding({ initial }: { initial: UserProfile }) {
       await qc.invalidateQueries({ queryKey: ["hasMockData"] });
       await qc.invalidateQueries({ queryKey: ["stats"] });
     } catch (cause) {
-      setError(String(cause));
+      setError(backendErrorDetail(cause, "初始化失败，请稍后再试。"));
       setBusy(false);
     }
   };

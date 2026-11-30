@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Modal } from "../components/Modal";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LoadingState } from "../components/StateViews";
 import { useProjectMutations, useProjectTimeTotals, useProjects } from "../hooks/useProjects";
 import { DEFAULT_PROJECT_COLOR, formatMinutes, PROJECT_COLORS, projectColor } from "../lib/projects";
 import type { Project } from "../types";
@@ -23,6 +25,7 @@ export function Projects() {
   const [editing, setEditing] = useState<Project | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
 
   const { data: projects = [], isLoading } = useProjects(includeArchived);
   const { data: totals = [] } = useProjectTimeTotals();
@@ -75,11 +78,7 @@ export function Projects() {
     setFormOpen(false);
   };
 
-  const confirmDelete = (project: Project) => {
-    if (window.confirm(`删除项目「${project.name}」？阶段任务与备忘会一起删除，工时记录会保留。`)) {
-      remove.mutate(project.id);
-    }
-  };
+  const confirmDelete = (project: Project) => setPendingDelete(project);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -87,16 +86,25 @@ export function Projects() {
         <div>
           <h1 className="font-display text-2xl text-ink">项目 / 工作记录</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            按项目归口工时、拆阶段任务，把进展和备忘留在任务旁边。
+            按项目归口工时、拆阶段任务。这里的工时只计入项目统计，
+            不影响学习 XP 与计划达成率。
           </p>
         </div>
-        <button
-          type="button"
-          className="rounded-lg bg-accent px-4 py-2 text-sm text-white hover:opacity-90"
-          onClick={openCreate}
-        >
-          新建项目
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/projects/workbench"
+            className="rounded-lg border border-white/15 px-4 py-2 text-sm text-ink-muted hover:bg-white/5 hover:text-ink"
+          >
+            打开工作台
+          </Link>
+          <button
+            type="button"
+            className="rounded-lg bg-accent px-4 py-2 text-sm text-white hover:opacity-90"
+            onClick={openCreate}
+          >
+            新建项目
+          </button>
+        </div>
       </div>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
@@ -128,7 +136,7 @@ export function Projects() {
       </div>
 
       {isLoading ? (
-        <p className="text-ink-muted">加载中…</p>
+        <LoadingState />
       ) : visible.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/10 bg-surface-2/60 p-10 text-center">
           <p className="text-ink">{query ? "没有匹配的项目。" : "还没有项目。"}</p>
@@ -215,6 +223,19 @@ export function Projects() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        title="彻底删除项目？"
+        description={`「${pendingDelete?.name ?? ""}」的阶段任务与备忘会一起删除，工时记录会保留。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDelete) remove.mutate(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+        onClose={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

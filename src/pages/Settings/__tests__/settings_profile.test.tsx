@@ -1,11 +1,13 @@
 ﻿import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { readFile, stat } from "@tauri-apps/plugin-fs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { CountdownPanel } from "../../../components/CountdownPanel";
 import { Layout } from "../../../components/Layout";
-import { DEFAULT_USER_PROFILE } from "../../../lib/profile";
+import { AVATAR_MAX_BYTES, DEFAULT_USER_PROFILE } from "../../../lib/profile";
 import {
   getGoalFixtures,
   makeGoal,
@@ -28,6 +30,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   writeTextFile: vi.fn(),
   readTextFile: vi.fn(),
   readFile: vi.fn(),
+  stat: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -80,6 +83,9 @@ describe("Settings profile", () => {
       makeGoal({ id: 1, name: "高考", date: "2027-06-07", isPrimary: true }),
     ]);
     mockedInvoke.mockReset();
+    vi.mocked(open).mockReset();
+    vi.mocked(stat).mockReset();
+    vi.mocked(readFile).mockReset();
     mockedInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
       if (cmd === "get_user_profile") return LOADED;
       if (cmd === "update_user_profile") {
@@ -151,6 +157,24 @@ describe("Settings profile", () => {
         goal: 140,
       });
     });
+  });
+
+  it("settings_profile_rejects_oversized_avatar_before_reading", async () => {
+    const path = "C:\\Pictures\\avatar.png";
+    vi.mocked(open).mockResolvedValue(path);
+    vi.mocked(stat).mockResolvedValue({
+      size: AVATAR_MAX_BYTES + 1,
+    } as Awaited<ReturnType<typeof stat>>);
+    renderSettings();
+    await waitFor(() => {
+      expect(screen.getByLabelText("总分目标")).toHaveValue("610");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "上传头像" }));
+
+    expect(await screen.findByText("头像图片不能超过 10 MB")).toBeInTheDocument();
+    expect(stat).toHaveBeenCalledWith(path);
+    expect(readFile).not.toHaveBeenCalled();
   });
 
   it("settings_profile_clearing_total_target_sends_explicit_clear_flag", async () => {

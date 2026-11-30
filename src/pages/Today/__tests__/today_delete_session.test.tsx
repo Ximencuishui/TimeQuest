@@ -112,7 +112,7 @@ describe("Today delete planned session", () => {
     expect(deleteCalls()).toHaveLength(0);
 
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除排期" }));
 
     await waitFor(() => {
       expect(deleteCalls()).toHaveLength(1);

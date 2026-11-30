@@ -11,6 +11,7 @@ import type {
   UpsertTrackPayload,
 } from "../../types";
 import { TrackSetting } from "../TrackSetting";
+import { useUiStore } from "../../store/ui";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -188,7 +189,7 @@ describe("学习方向设置", () => {
     });
     expect(goalUpserts[0]).toMatchObject({ id: 1, trackId: 2, isPrimary: true });
     await waitFor(() => {
-      expect(screen.getByText(/已切换到「考研」/)).toBeInTheDocument();
+      expect(useUiStore.getState().notice?.text).toMatch(/已切换到「考研」/);
     });
   });
 
@@ -227,15 +228,16 @@ describe("学习方向设置", () => {
     });
   });
 
-  it("deleting_a_track_keeps_history_and_reports_it", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("deleting_a_track_uses_in_app_confirm_and_reports_it", async () => {
     renderSetting();
     const dialog = await openDialog();
     const deleteButtons = within(dialog).getAllByRole("button", { name: "删除" });
     fireEvent.click(deleteButtons[0]);
+
+    const confirmDialog = screen.getByRole("dialog", { name: "彻底删除这个学习方向？" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "彻底删除" }));
     await waitFor(() => {
-      expect(screen.getByText(/已删除「/)).toBeInTheDocument();
+      expect(useUiStore.getState().notice?.text).toMatch(/已删除「/);
     });
-    confirm.mockRestore();
   });
 });

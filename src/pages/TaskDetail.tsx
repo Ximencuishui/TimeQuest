@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { TaskProgressRing } from "../components/ProgressRing";
 import { GlossaryHint } from "../components/GlossaryHint";
@@ -6,6 +6,9 @@ import { SessionCard } from "../components/SessionCard";
 import { KnowledgePointList } from "../components/KnowledgePointDrawer";
 import { PrerequisiteAdvice } from "../components/PrerequisiteAdvice";
 import { TaskActionBar } from "../components/TaskActionBar";
+import { LoadingState } from "../components/StateViews";
+import { backendErrorDetail } from "../lib/backendError";
+import { useUiStore } from "../store/ui";
 import { useTask, useTaskKnowledgePoints, useTaskMutations, useTaskProgress } from "../hooks/useTasks";
 import { useSessionsByTask } from "../hooks/useSessions";
 import { formatMonthDay } from "../lib/date";
@@ -22,7 +25,7 @@ export function TaskDetail() {
   const { data: knowledgePoints } = useTaskKnowledgePoints(idOrNull);
   const points = Array.isArray(knowledgePoints) ? knowledgePoints : [];
   const { advanceRound, generateWeekPlan } = useTaskMutations();
-  const [planMessage, setPlanMessage] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   const byRound = useMemo(() => {
     const map = new Map<number, typeof sessions>();
@@ -38,7 +41,7 @@ export function TaskDetail() {
   const roundDone = progress?.round_units ?? 0;
 
   if (isLoading || !task) {
-    return <p className="text-ink-muted">加载中…</p>;
+    return <LoadingState />;
   }
 
   return (
@@ -99,29 +102,32 @@ export function TaskDetail() {
               className="rounded-lg border border-white/15 px-3 py-1.5 text-sm hover:bg-white/5 disabled:opacity-50"
               disabled={generateWeekPlan.isPending}
               onClick={() => {
-                setPlanMessage(null);
                 generateWeekPlan.mutate(
                   { taskId: task.id, days: 7 },
                   {
                     onSuccess: (result) => {
+                      const created = result?.created ?? 0;
+                      const skipped = result?.skipped ?? 0;
                       const parts: string[] = [];
                       parts.push(
-                        result.created > 0
-                          ? `已排 ${result.created} 个排期${
-                              result.lastDate ? `，铺到 ${formatMonthDay(result.lastDate)}` : ""
+                        created > 0
+                          ? `已排 ${created} 个排期${
+                              result?.lastDate ? `，铺到 ${formatMonthDay(result.lastDate)}` : ""
                             }`
                           : "没有空位可排",
                       );
-                      if (result.skipped > 0) {
-                        parts.push(`跳过 ${result.skipped} 个被占用或超上限的时段`);
+                      if (skipped > 0) {
+                        parts.push(`跳过 ${skipped} 个被占用或超上限的时段`);
                       }
-                      setPlanMessage(`${parts.join("；")}。`);
+                      showNotice(
+                        created > 0 ? "success" : "info",
+                        `${parts.join("；")}。`,
+                      );
                     },
                     onError: (err: unknown) => {
-                      setPlanMessage(
-                        typeof err === "string" && err.trim()
-                          ? err
-                          : "排期失败，请稍后再试。",
+                      showNotice(
+                        "error",
+                        backendErrorDetail(err, "排期失败，请稍后再试。"),
                       );
                     },
                   },
@@ -131,11 +137,6 @@ export function TaskDetail() {
               一键排一周
             </button>
           </div>
-          {planMessage ? (
-            <p className="mt-2 text-xs text-ink-muted" role="status">
-              {planMessage}
-            </p>
-          ) : null}
         </div>
       </div>
 

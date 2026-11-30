@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { DateField } from "../components/DateField";
 import { Modal } from "../components/Modal";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LoadingState } from "../components/StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 import {
   useProjectLogs,
   useProjectMutations,
@@ -39,6 +42,9 @@ export function ProjectDetail() {
   const [editingTask, setEditingTask] = useState<ProjectTask | null>(null);
   const [editPhase, setEditPhase] = useState("");
   const [editTitle, setEditTitle] = useState("");
+  const [pendingDeleteTask, setPendingDeleteTask] = useState<ProjectTask | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState("");
 
   const [logDate, setLogDate] = useState(todayStr());
   const [logMinutes, setLogMinutes] = useState("");
@@ -93,15 +99,7 @@ export function ProjectDetail() {
     setEditingTask(null);
   };
 
-  const deleteTask = (task: ProjectTask) => {
-    if (
-      window.confirm(
-        `删除阶段任务「${task.title}」？它下面的备忘会一起删除，工时记录会保留。`,
-      )
-    ) {
-      taskMutations.remove.mutate(task.id);
-    }
-  };
+  const deleteTask = (task: ProjectTask) => setPendingDeleteTask(task);
 
   const saveLog = async () => {
     const minutes = Number(logMinutes);
@@ -117,12 +115,19 @@ export function ProjectDetail() {
     setLogNoteText("");
   };
 
+  const openRename = () => {
+    setRenameDraft(project?.name ?? "");
+    setRenameOpen(true);
+  };
+
   const saveProjectName = () => {
-    if (!project) return;
-    const name = window.prompt("修改项目名称", project.name);
-    if (name && name.trim() && name.trim() !== project.name) {
-      projectMutations.update.mutate({ id: project.id, payload: { name: name.trim() } });
+    const name = renameDraft.trim();
+    if (!project || !name || name === project.name) {
+      setRenameOpen(false);
+      return;
     }
+    projectMutations.update.mutate({ id: project.id, payload: { name } });
+    setRenameOpen(false);
   };
 
   return (
@@ -153,7 +158,7 @@ export function ProjectDetail() {
             <button
               type="button"
               className="rounded-lg border border-white/10 px-3 py-2 text-sm text-ink-muted hover:bg-white/5"
-              onClick={saveProjectName}
+              onClick={openRename}
             >
               改名
             </button>
@@ -200,7 +205,7 @@ export function ProjectDetail() {
           </div>
 
           {isLoading ? (
-            <p className="text-ink-muted">加载中…</p>
+            <LoadingState />
           ) : grouped.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-ink-muted">
               还没有阶段任务。按阶段把项目拆成几件可执行的事吧。
@@ -363,6 +368,53 @@ export function ProjectDetail() {
           />
         </label>
       </Modal>
+
+      <Modal
+        open={renameOpen}
+        title="修改项目名称"
+        onClose={() => setRenameOpen(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-ink-muted"
+              onClick={() => setRenameOpen(false)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="rounded-lg bg-accent px-3 py-1.5 text-sm text-white"
+              onClick={saveProjectName}
+            >
+              保存
+            </button>
+          </>
+        }
+      >
+        <label className="block text-sm">
+          <span className="mb-1 block text-ink-muted">项目名称</span>
+          <input
+            className="w-full rounded-lg border border-white/10 bg-surface-3 px-3 py-2 text-ink"
+            value={renameDraft}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            autoFocus
+          />
+        </label>
+      </Modal>
+
+      <ConfirmDialog
+        open={pendingDeleteTask != null}
+        title="彻底删除这个阶段任务？"
+        description={`「${pendingDeleteTask?.title ?? ""}」下面的备忘会一起删除，工时记录会保留。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteTask) taskMutations.remove.mutate(pendingDeleteTask.id);
+          setPendingDeleteTask(null);
+        }}
+        onClose={() => setPendingDeleteTask(null)}
+      />
     </div>
   );
 }
@@ -385,6 +437,11 @@ function TaskRow({
   const { data: notes = [] } = useTaskNotes(notesOpen ? task.id : null);
   const { create, remove } = useTaskNoteMutations(notesOpen ? task.id : null);
   const [draft, setDraft] = useState("");
+  const [pendingNote, setPendingNote] = useState<{
+    id: number;
+    content: string;
+  } | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
   const done = task.status === "done";
 
@@ -441,7 +498,7 @@ function TaskRow({
                     <button
                       type="button"
                       className="hover:text-rose-300"
-                      onClick={() => remove.mutate(note.id)}
+                      onClick={() => setPendingNote(note)}
                     >
                       删除
                     </button>
@@ -475,6 +532,29 @@ function TaskRow({
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={pendingNote != null}
+        title="彻底删除这条备忘？"
+        description={`「${pendingNote?.content.slice(0, 40) ?? ""}」会被永久删除，无法恢复。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        error={noteError}
+        onConfirm={async () => {
+          if (!pendingNote) return;
+          try {
+            await remove.mutateAsync(pendingNote.id);
+            setNoteError(null);
+            setPendingNote(null);
+          } catch (e) {
+            setNoteError(backendErrorDetail(e, "删除失败，请稍后再试。"));
+          }
+        }}
+        onClose={() => {
+          setNoteError(null);
+          setPendingNote(null);
+        }}
+      />
     </div>
   );
 }

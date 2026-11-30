@@ -93,6 +93,52 @@ async fn method_share_only_counts_study_tag() {
     );
 }
 
+/// 项目工时（project_id 非空）只进项目汇总，不能混进学习统计的三张图。
+#[tokio::test]
+async fn project_logs_stay_out_of_learning_stats() {
+    let pool = common::setup().await;
+    sqlx::query(
+        "INSERT INTO projects (id, name, description, color, archived, created_at, updated_at)
+         VALUES (1, '网站重构', '', '#7c9cff', 0, '2026-11-01 10:00:00', '2026-11-02 10:00:00')",
+    )
+    .execute(&pool)
+    .await
+    .expect("insert project");
+
+    insert_log(&pool, 60, Some("数学"), Some("刷题"), "study").await;
+    sqlx::query(
+        "INSERT INTO actual_logs (date, duration_min, subject, method, tag_type, project_id)
+         VALUES (?1, 300, '数学', '刷题', 'study', 1)",
+    )
+    .bind(DAY)
+    .execute(&pool)
+    .await
+    .expect("insert project log");
+
+    let totals = totals_map(
+        stats_tag_type_totals_impl(&pool, DAY, DAY)
+            .await
+            .expect("tag totals"),
+    );
+    assert_eq!(
+        totals.get("study").copied(),
+        Some(60),
+        "project time must not enter learning tag totals, got {totals:?}"
+    );
+
+    let methods = stats_method_share_impl(&pool, DAY, DAY)
+        .await
+        .expect("method share");
+    let method_min: i64 = methods.iter().map(|row| row.duration_min).sum();
+    assert_eq!(method_min, 60, "project time must not enter method share");
+
+    let pva = stats_plan_vs_actual_impl(&pool, DAY, DAY)
+        .await
+        .expect("plan vs actual");
+    let actual_min: i64 = pva.iter().map(|row| row.actual_min).sum();
+    assert_eq!(actual_min, 60, "project time must not enter plan vs actual");
+}
+
 /// `complete_session_impl` inserts `tag_type='study'` and `method='刷题'`.
 /// The completion dialog's method is applied later by the `complete_session`
 /// command (`UPDATE actual_logs SET method`), which this impl does not take.

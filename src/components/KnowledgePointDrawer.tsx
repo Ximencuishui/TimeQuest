@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   useAddCustomKnowledgePoint,
@@ -8,6 +8,15 @@ import {
   useTextbookSections,
   useToggleKnowledgePoint,
 } from "../hooks/useTasks";
+import { ConfirmDialog } from "./ConfirmDialog";
+import {
+  FOCUSABLE_SELECTOR,
+  isTopDialog,
+  popDialog,
+  pushDialog,
+} from "./Modal";
+import { LoadingState } from "./StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 import { KNOWLEDGE_POINT_DISCLAIMER } from "../lib/constants";
 import { GraphPointPicker } from "./GraphPointPicker";
 import { TaskActionBar } from "./TaskActionBar";
@@ -30,9 +39,7 @@ export type KnowledgeTask = {
 };
 
 function errorText(err: unknown): string {
-  if (typeof err === "string" && err.trim()) return err;
-  if (err instanceof Error && err.message.trim()) return err.message;
-  return "操作失败";
+  return backendErrorDetail(err, "操作失败，请稍后再试。");
 }
 
 /** Keep a section's points together even when a later insert has a higher id. */
@@ -156,6 +163,11 @@ export function KnowledgePointList({
   const [composer, setComposer] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingPoint, setPendingPoint] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const groups = groupPoints(points, draftSections);
 
   const savePoint = async (section: string, name: string, closeOnSuccess: boolean) => {
@@ -175,6 +187,7 @@ export function KnowledgePointList({
   };
 
   return (
+    <>
     <ul className="space-y-4">
       {groups.map((group) => (
         <li key={group.section}>
@@ -239,7 +252,7 @@ export function KnowledgePointList({
                       className="mt-0.5 shrink-0 text-xs text-zinc-500 opacity-0 hover:text-zinc-300 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
                       aria-label={`删除 ${point.name}`}
                       disabled={remove.isPending}
-                      onClick={() => remove.mutate(point.id)}
+                      onClick={() => setPendingPoint(point)}
                     >
                       ✕
                     </button>
@@ -251,6 +264,29 @@ export function KnowledgePointList({
         </li>
       ))}
     </ul>
+
+    <ConfirmDialog
+      open={pendingPoint != null}
+      title="删除这个考点？"
+      description={`「${pendingPoint?.name ?? ""}」会从这本书里移除，之后可以重新添加。`}
+      confirmLabel="删除考点"
+      error={deleteError}
+      onConfirm={async () => {
+        if (!pendingPoint) return;
+        try {
+          await remove.mutateAsync(pendingPoint.id);
+          setDeleteError(null);
+          setPendingPoint(null);
+        } catch (e) {
+          setDeleteError(backendErrorDetail(e, "删除失败，请稍后再试。"));
+        }
+      }}
+      onClose={() => {
+        setDeleteError(null);
+        setPendingPoint(null);
+      }}
+    />
+    </>
   );
 }
 
@@ -261,6 +297,52 @@ export function KnowledgePointDrawer({
   task: KnowledgeTask | null;
   onClose: () => void;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!task) return;
+    const id = pushDialog();
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    panel?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopDialog(id)) return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const nodes = Array.from(
+        panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (nodes.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === panel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      popDialog(id);
+      window.removeEventListener("keydown", onKeyDown);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [task]);
+
   const { data, isLoading } = useTaskKnowledgePoints(task?.id ?? null);
   const loadedTask = useTask(task?.id ?? null);
   const points = Array.isArray(data) ? data : [];
@@ -373,11 +455,10 @@ export function KnowledgePointDrawer({
       className="fixed inset-0 z-50 flex justify-end bg-black/60"
       role="dialog"
       aria-modal="true"
+      ref={panelRef}
+      tabIndex={-1}
       aria-label={`${task.title} 知识点`}
       onClick={onClose}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
     >
       <aside
         className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-zinc-950 p-5 shadow-2xl"
@@ -562,7 +643,7 @@ export function KnowledgePointDrawer({
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {isLoading ? (
-            <p className="text-sm text-ink-muted">加载中…</p>
+            <LoadingState compact />
           ) : showEmpty ? (
             <p className="text-sm text-ink-muted">暂无考点，可点击上方按钮手动添加</p>
           ) : (

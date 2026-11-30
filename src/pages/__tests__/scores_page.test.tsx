@@ -219,16 +219,16 @@ describe("Scores entry", () => {
   it("deleting_the_last_record_returns_to_the_empty_state", async () => {
     const only = examSession(7, "月考", "2026-09-01", [100, 120, 100, 70, 70, 70]);
     sessions = [only];
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-
     renderScores();
     expect(await screen.findByTestId("score-trend-chart")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "月考" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    fireEvent.click(screen.getByRole("button", { name: "彻底删除" }));
 
+    expect(await screen.findByText("还没有成绩记录")).toBeInTheDocument();
     expect(
-      await screen.findByText("还没有成绩记录。记下一次考试后，这里会画出和目标的距离。"),
+      screen.getByText("记下一次考试后，这里会画出和目标的距离。"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("score-trend-chart")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "月考" })).not.toBeInTheDocument();

@@ -178,6 +178,7 @@ describe("knowledge point drawer", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "删除 韦达定理" }));
+    fireEvent.click(screen.getByRole("button", { name: "删除考点" }));
     await waitFor(() => {
       expect(screen.getByText("暂无考点，可点击上方按钮手动添加")).toBeInTheDocument();
     });

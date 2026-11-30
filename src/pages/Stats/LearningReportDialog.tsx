@@ -1,4 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  FOCUSABLE_SELECTOR,
+  isTopDialog,
+  popDialog,
+  pushDialog,
+} from "../../components/Modal";
 
 type Props = {
   open: boolean;
@@ -63,6 +69,9 @@ export function LearningReportDialog({
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     setCopied(false);
@@ -77,12 +86,45 @@ export function LearningReportDialog({
 
   useEffect(() => {
     if (!open) return;
+    const id = pushDialog();
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    panel?.focus();
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (!isTopDialog(id)) return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const nodes = Array.from(
+        panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (nodes.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === panel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      popDialog(id);
+      window.removeEventListener("keydown", onKey);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -113,6 +155,8 @@ export function LearningReportDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         data-testid="learning-report-dialog"
+        ref={panelRef}
+        tabIndex={-1}
         className="relative flex max-h-[min(88vh,760px)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-surface/80 shadow-2xl backdrop-blur-2xl"
         onClick={(event) => event.stopPropagation()}
       >

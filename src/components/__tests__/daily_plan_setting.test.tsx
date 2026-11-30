@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DailyPlanSetting } from "../DailyPlanSetting";
+import { useUiStore } from "../../store/ui";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -79,7 +80,7 @@ describe("DailyPlanSetting", () => {
       JSON.stringify([["08:00", "11:30"]]),
     );
     expect((setSettingCalls("daily_limit_minutes")[0]?.[1] as { value: string }).value).toBe("360");
-    expect(screen.getByText("已保存。")).toBeInTheDocument();
+    expect(useUiStore.getState().notice?.text).toBe("已保存。");
   });
 
   it("daily_plan_setting_drops_invalid_slot_on_save", async () => {
@@ -95,7 +96,9 @@ describe("DailyPlanSetting", () => {
       expect(setSettingCalls("daily_slots").length).toBe(1);
     });
     expect((setSettingCalls("daily_slots")[0]?.[1] as { value: string }).value).toBe("[]");
-    expect(screen.getByText("已保存；有 1 段时间不合法，已忽略。")).toBeInTheDocument();
+    expect(useUiStore.getState().notice?.text).toBe(
+      "已保存；有 1 段时间不合法，已忽略。",
+    );
   });
 
   it("daily_plan_setting_adds_and_removes_slots", async () => {

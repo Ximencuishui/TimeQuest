@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useKnowledgePacks, useKnowledgePoints } from "../hooks/useKnowledgeGraph";
 import { useAddCustomKnowledgePoint } from "../hooks/useTasks";
+import { backendErrorDetail } from "../lib/backendError";
 import { KNOWLEDGE_GRAPH_PLUGIN_ID } from "../lib/constants";
+import { useUiStore } from "../store/ui";
 import type { KnowledgeTopic } from "../types";
 
 /** 一页先出这么多条，剩下的点「更多」再放出来。 */
@@ -9,12 +11,6 @@ const PAGE_SIZE = 40;
 
 /** 搜索词防抖的等待时间。后端每次都要整包解析，敲一个字查一次太浪费。 */
 const SEARCH_DEBOUNCE_MS = 300;
-
-function errorText(err: unknown): string {
-  if (typeof err === "string" && err.trim()) return err;
-  if (err instanceof Error && err.message.trim()) return err.message;
-  return "操作失败";
-}
 
 /**
  * 从知识图谱里挑考点加进任务。
@@ -39,9 +35,8 @@ export function GraphPointPicker({
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const add = useAddCustomKnowledgePoint();
+  const showNotice = useUiStore((s) => s.showNotice);
 
   // 还没下载的学科包里没有数据，先滤掉，只留能直接用的。
   const usablePacks = useMemo(
@@ -94,8 +89,6 @@ export function GraphPointPicker({
 
   const onAdd = async (topic: KnowledgeTopic) => {
     if (!pack) return;
-    setError(null);
-    setNotice(null);
     try {
       await add.mutateAsync({
         taskId,
@@ -104,9 +97,9 @@ export function GraphPointPicker({
         graphTopicId: topic.id,
         graphSubject: pack.subject,
       });
-      setNotice(`已添加「${topic.name}」`);
+      showNotice("success", `已添加「${topic.name}」`);
     } catch (err) {
-      setError(errorText(err));
+      showNotice("error", backendErrorDetail(err, "添加考点失败，请稍后再试。"));
     }
   };
 
@@ -146,8 +139,6 @@ export function GraphPointPicker({
                 onClick={() => {
                   setSubject(item.subject);
                   setLimit(PAGE_SIZE);
-                  setError(null);
-                  setNotice(null);
                 }}
                 className={`rounded-full border px-2.5 py-1 text-xs ${
                   active
@@ -174,17 +165,6 @@ export function GraphPointPicker({
           setLimit(PAGE_SIZE);
         }}
       />
-
-      {error ? (
-        <p className="mt-2 text-xs text-orange-400" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="mt-2 text-xs text-emerald-300" role="status">
-          {notice}
-        </p>
-      ) : null}
 
       {points.isLoading ? (
         <p className="mt-2 text-xs text-ink-muted">加载知识点…</p>

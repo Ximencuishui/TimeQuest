@@ -226,6 +226,7 @@ describe("PluginDetail page", () => {
     renderDetail();
 
     fireEvent.click(await screen.findByRole("button", { name: "卸载" }));
+    fireEvent.click(screen.getByRole("button", { name: "卸载插件" }));
 
     await waitFor(() => {
       const calls = mockedInvoke.mock.calls.filter(

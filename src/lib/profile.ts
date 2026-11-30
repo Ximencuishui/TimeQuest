@@ -13,6 +13,16 @@ export type SubjectKey = (typeof SUBJECT_FIELDS)[number]["key"];
 
 export const GRADES = ["高一", "高二", "高三"] as const;
 
+/** 头像读取前的上限，避免大文件先进入渲染进程内存。 */
+export const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
+
+export function avatarSizeError(size: number): string | null {
+  if (!Number.isFinite(size) || size < 0 || size > AVATAR_MAX_BYTES) {
+    return "头像图片不能超过 10 MB";
+  }
+  return null;
+}
+
 /** 34 个省级行政区，按民政常用顺序（不是拼音）。 */
 export const PROVINCES = [
   "北京",

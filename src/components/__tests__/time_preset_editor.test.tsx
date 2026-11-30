@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TimeRangeField } from "../TimeRangeField";
+import { useUiStore } from "../../store/ui";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -202,7 +203,9 @@ describe("常用时段编辑器", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("保存失败");
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toMatch(/保存失败/);
+    });
     // 排期没挪成，设置也就不存：两边不能对不上。
     expect(callsOf("set_setting")).toHaveLength(0);
     expect(screen.getByRole("dialog")).toBeInTheDocument();

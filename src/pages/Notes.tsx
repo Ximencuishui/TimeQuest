@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
 import { DateField } from "../components/DateField";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyState, LoadingState } from "../components/StateViews";
 import NoteCard from "../components/NoteCard";
 import { NOTE_COLOR_CLASSES } from "../lib/colors";
 import { NOTE_COLORS, type NoteColor } from "../lib/constants";
@@ -13,6 +15,7 @@ export function Notes() {
   const [draftDate, setDraftDate] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
 
   const updateNote = update.mutateAsync;
   const togglePin = update.mutate;
@@ -54,14 +57,7 @@ export function Notes() {
     [togglePin],
   );
 
-  const onDelete = useCallback(
-    (id: number) => {
-      if (window.confirm("确认删除这张便签？")) {
-        deleteNote(id);
-      }
-    },
-    [deleteNote],
-  );
+  const onDelete = useCallback((id: number) => setPendingDeleteId(id), []);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -120,9 +116,9 @@ export function Notes() {
       </div>
 
       {isLoading ? (
-        <p className="text-ink-muted">加载中…</p>
+        <LoadingState />
       ) : notes.length === 0 ? (
-        <p className="text-sm text-ink-muted">还没有便签。</p>
+        <EmptyState title="还没有便签" hint="在上面写下一张，就能开始记提醒。" />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {notes.map((n) => (
@@ -142,6 +138,19 @@ export function Notes() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteId != null}
+        title="彻底删除这张便签？"
+        description="删除后无法恢复。"
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteId != null) deleteNote(pendingDeleteId);
+          setPendingDeleteId(null);
+        }}
+        onClose={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 }

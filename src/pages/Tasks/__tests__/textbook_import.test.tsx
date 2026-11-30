@@ -193,7 +193,7 @@ describe("textbook import wizard", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(useUiStore.getState().notice?.text).toBe(
       "任务创建成功，已生成 4 个排期，铺到 11月24日。",
     );
 
@@ -236,7 +236,7 @@ describe("textbook import wizard", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
-    expect(screen.getByRole("status")).toHaveTextContent("任务创建成功。");
+    expect(useUiStore.getState().notice?.text).toBe("任务创建成功。");
     const generateCalls = mockedInvoke.mock.calls.filter(
       (call) => call[0] === "generate_tasks_from_outline",
     );

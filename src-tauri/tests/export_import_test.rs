@@ -2415,3 +2415,143 @@ async fn project_export_import_round_trip_preserves_projects_and_log_ownership()
 
     let _ = std::fs::remove_file(&path);
 }
+
+#[tokio::test]
+async fn export_redacts_secret_plugin_options_and_import_keeps_local_secret() {
+    let (path, conn) = open_rusqlite_migrated().await;
+    conn.execute_batch(
+        r#"
+        INSERT INTO app_settings (key, value, updated_at)
+          VALUES ('plugin.china-textbook.github_token', 'ghp_local_secret', '2026-11-01 10:00:00');
+        INSERT INTO app_settings (key, value, updated_at)
+          VALUES ('plugin.china-textbook.download_source', 'github', '2026-11-01 10:00:00');
+        INSERT INTO app_settings (key, value, updated_at)
+          VALUES ('plugin.future-plugin.api_token', 'future_secret', '2026-11-01 10:00:00');
+        "#,
+    )
+    .unwrap();
+
+    let exported = export_json_impl(&conn).expect("export");
+    assert!(!exported.contains("ghp_local_secret"));
+    assert!(!exported.contains("future_secret"));
+    let payload: Value = serde_json::from_str(&exported).expect("parse export");
+    let keys: BTreeSet<&str> = payload["app_settings"]
+        .as_array()
+        .expect("app_settings array")
+        .iter()
+        .filter_map(|row| row["key"].as_str())
+        .collect();
+    assert!(keys.contains("plugin.china-textbook.download_source"));
+    assert!(!keys.contains("plugin.china-textbook.github_token"));
+    assert!(!keys.contains("plugin.future-plugin.api_token"));
+
+    import_json_impl(&conn, &exported).expect("round trip without secrets");
+    let local: String = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key='plugin.china-textbook.github_token'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("local secret preserved");
+    assert_eq!(local, "ghp_local_secret");
+
+    // 旧备份即使夹带明文 token，也不能覆盖本机现有密钥。
+    let mut legacy = payload;
+    legacy["app_settings"]
+        .as_array_mut()
+        .expect("settings array")
+        .push(serde_json::json!({
+            "key": "plugin.china-textbook.github_token",
+            "value": "attacker_supplied_token",
+            "updated_at": "2026-11-02 10:00:00"
+        }));
+    import_json_impl(&conn, &legacy.to_string()).expect("legacy import");
+    let local: String = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key='plugin.china-textbook.github_token'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("local secret still preserved");
+    assert_eq!(local, "ghp_local_secret");
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[tokio::test]
+async fn concurrent_export_never_contains_dangling_session_refs() {
+    let (path, conn) = open_rusqlite_migrated().await;
+    conn.execute_batch(
+        r#"
+        PRAGMA journal_mode = WAL;
+        INSERT INTO tasks (id, title, type, unit_name, total_rounds, current_round)
+          VALUES (1, '并发导出', 'main', '课', 1, 1);
+        WITH RECURSIVE seq(id) AS (
+          VALUES (1) UNION ALL SELECT id + 1 FROM seq WHERE id < 3000
+        )
+        INSERT INTO task_sessions (id, task_id, date, start_time, end_time)
+          SELECT id, 1, '2026-11-01', '09:00', '10:00' FROM seq;
+        WITH RECURSIVE seq(id) AS (
+          VALUES (1) UNION ALL SELECT id + 1 FROM seq WHERE id < 3000
+        )
+        INSERT INTO actual_logs (id, date, duration_min, session_id)
+          SELECT id, '2026-11-01', 60, id FROM seq;
+        "#,
+    )
+    .expect("seed concurrent export dataset");
+
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let writer_barrier = barrier.clone();
+    let writer_path = path.clone();
+    let writer = std::thread::spawn(move || -> Result<(), rusqlite::Error> {
+        let writer = Connection::open(writer_path)?;
+        writer.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
+        writer_barrier.wait();
+        for id in 10_001..=10_500 {
+            writer.execute(
+                "INSERT INTO task_sessions (id, task_id, date, start_time, end_time)
+                 VALUES (?1, 1, '2026-11-02', '09:00', '10:00')",
+                [id],
+            )?;
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            writer.execute(
+                "INSERT INTO actual_logs (id, date, duration_min, session_id)
+                 VALUES (?1, '2026-11-02', 60, ?1)",
+                [id],
+            )?;
+        }
+        Ok(())
+    });
+
+    barrier.wait();
+    for _ in 0..10 {
+        let exported = export_json_impl(&conn).expect("concurrent export");
+        let payload: Value = serde_json::from_str(&exported).expect("parse concurrent export");
+        let session_ids: BTreeSet<i64> = payload["task_sessions"]
+            .as_array()
+            .expect("sessions array")
+            .iter()
+            .filter_map(|row| row["id"].as_i64())
+            .collect();
+        for log in payload["actual_logs"]
+            .as_array()
+            .expect("logs array")
+            .iter()
+            .filter_map(|row| row["session_id"].as_i64())
+        {
+            assert!(
+                session_ids.contains(&log),
+                "export mixed snapshots: log references missing session {log}"
+            );
+        }
+    }
+    writer
+        .join()
+        .expect("writer thread")
+        .expect("writer inserts");
+
+    drop(conn);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("db-wal"));
+    let _ = std::fs::remove_file(path.with_extension("db-shm"));
+}

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "../../../store/ui";
@@ -91,7 +91,7 @@ describe("总计划页的回收站", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("restore_task", { id: 9 });
     });
     await waitFor(() => {
-      expect(screen.getByText("「化学选修二」已找回来了。")).toBeInTheDocument();
+      expect(useUiStore.getState().notice?.text).toBe("「化学选修二」已找回来了。");
     });
   });
 
@@ -128,7 +128,7 @@ describe("总计划页的回收站", () => {
       expect(screen.getByText("化学选修二")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "彻底清除" }));
+    fireEvent.click(screen.getByRole("button", { name: "彻底删除" }));
 
     // 确认框出现，但还没删。
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -152,8 +152,9 @@ describe("总计划页的回收站", () => {
       expect(screen.getByText("化学选修二")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "彻底清除" }));
     fireEvent.click(screen.getByRole("button", { name: "彻底删除" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "彻底删除" }));
 
     await waitFor(() => {
       expect(mockedInvoke).toHaveBeenCalledWith("purge_task", { id: 9 });

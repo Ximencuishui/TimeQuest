@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useUiStore } from "../../store/ui";
 import type {
   KnowledgePackEntry,
   KnowledgeTopic,
@@ -354,9 +355,11 @@ describe("PluginKnowledgeLibrary", () => {
       });
     });
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "英语 已下载，共 791 个知识点。",
-    );
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toBe(
+        "英语 已下载，共 791 个知识点。",
+      );
+    });
   });
 
   it("knowledge_library_reports_a_failed_download_instead_of_pretending_it_worked", async () => {
@@ -375,10 +378,12 @@ describe("PluginKnowledgeLibrary", () => {
       await screen.findByRole("button", { name: "下载 英语 知识点" }),
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "下载失败：服务器返回 500",
-    );
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toContain(
+        "下载失败：服务器返回 500",
+      );
+      expect(useUiStore.getState().notice?.kind).toBe("error");
+    });
   });
 
   it("knowledge_library_credits_upstream_and_shows_the_license", async () => {

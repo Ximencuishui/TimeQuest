@@ -9,6 +9,7 @@ import type {
   TextbookOutline,
 } from "../../types";
 import { PluginTextbookLibrary } from "../PluginTextbookLibrary";
+import { useUiStore } from "../../store/ui";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -216,9 +217,12 @@ describe("PluginTextbookLibrary", () => {
       }),
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "下载失败：服务器返回 500",
-    );
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toContain(
+        "下载失败：服务器返回 500",
+      );
+      expect(useUiStore.getState().notice?.kind).toBe("error");
+    });
     expect(screen.queryByText(/已导入/)).not.toBeInTheDocument();
   });
 
@@ -297,6 +301,8 @@ describe("PluginTextbookLibrary", () => {
       });
     });
 
-    expect(await screen.findByText(/任务创建成功/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(useUiStore.getState().notice?.text).toMatch(/任务创建成功/);
+    });
   });
 });

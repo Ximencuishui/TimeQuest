@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { BackendErrorToast } from "./components/BackendErrorToast";
+import { ToastHost } from "./components/ToastHost";
 import { ExamDateSync } from "./components/ExamDateSync";
 import { Layout } from "./components/Layout";
 import { OnboardingGate } from "./components/Onboarding";
@@ -17,6 +17,7 @@ import { TaskDetail } from "./pages/TaskDetail";
 import { TodayRoute } from "./pages/Today";
 import { Stats } from "./pages/Stats";
 import { Scores } from "./pages/Scores";
+import { Achievements } from "./pages/Achievements";
 import { Notes } from "./pages/Notes";
 import { Projects } from "./pages/Projects";
 import { ProjectDetail } from "./pages/ProjectDetail";
@@ -78,6 +79,7 @@ export default function App() {
   if (isWidget) {
     return (
       <QueryClientProvider client={queryClient}>
+        <ToastHost />
         <WidgetShell />
       </QueryClientProvider>
     );
@@ -85,9 +87,9 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ToastHost />
       <BrowserRouter>
         <BootSync />
-        <BackendErrorToast />
         <AutoSchedule />
         <GoalsMigration />
         <ExamDateSync />
@@ -101,6 +103,7 @@ export default function App() {
             <Route path="today" element={<TodayRoute />} />
             <Route path="stats" element={<Stats />} />
             <Route path="scores" element={<Scores />} />
+            <Route path="achievements" element={<Achievements />} />
             <Route path="notes" element={<Notes />} />
             <Route path="projects" element={<Projects />} />
             <Route path="projects/workbench" element={<ProjectWorkbench />} />

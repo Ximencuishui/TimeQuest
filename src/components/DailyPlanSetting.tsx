@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MAX_DAILY_STUDY_MINUTES } from "../lib/constants";
+import { useUiStore } from "../store/ui";
 import { useAppSetting, useSetSetting } from "../hooks/useAppSetting";
 import {
   DAILY_LIMIT_SETTING_KEY,
@@ -27,13 +28,12 @@ export function DailyPlanSetting() {
 
   const [slotsDraft, setSlotsDraft] = useState<DailySlot[] | null>(null);
   const [limitDraft, setLimitDraft] = useState<number | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
   const slots = slotsDraft ?? parseDailySlots(slotsQuery.data);
   const limitMinutes = limitDraft ?? parseDailyLimit(limitQuery.data);
 
   const updateSlot = (index: number, patch: Partial<DailySlot>) => {
-    setSaved(null);
     setSlotsDraft(slots.map((slot, i) => (i === index ? { ...slot, ...patch } : slot)));
   };
 
@@ -43,7 +43,8 @@ export function DailyPlanSetting() {
     setSlots.mutate(serializeDailySlots(valid));
     setLimit.mutate(String(limitMinutes));
     setSlotsDraft(valid);
-    setSaved(
+    showNotice(
+      dropped > 0 ? "info" : "success",
       dropped > 0
         ? `已保存；有 ${dropped} 段时间不合法，已忽略。`
         : "已保存。",
@@ -83,7 +84,6 @@ export function DailyPlanSetting() {
               aria-label={`删除第 ${index + 1} 段`}
               className="rounded-lg border border-white/15 px-2 py-1 text-xs"
               onClick={() => {
-                setSaved(null);
                 setSlotsDraft(slots.filter((_, i) => i !== index));
               }}
             >
@@ -98,7 +98,6 @@ export function DailyPlanSetting() {
           type="button"
           className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
           onClick={() => {
-            setSaved(null);
             setSlotsDraft([...slots, { start: "09:00", end: "10:00" }]);
           }}
         >
@@ -110,7 +109,6 @@ export function DailyPlanSetting() {
             type="button"
             className="rounded-lg border border-white/15 px-3 py-1.5 text-sm"
             onClick={() => {
-              setSaved(null);
               setSlotsDraft(preset.slots.map((slot) => ({ ...slot })));
             }}
           >
@@ -136,7 +134,6 @@ export function DailyPlanSetting() {
           className="w-32 rounded-lg border border-white/10 bg-surface-3 px-3 py-2 text-sm"
           value={limitMinutes / 60}
           onChange={(event) => {
-            setSaved(null);
             const hours = Number(event.target.value);
             if (!Number.isFinite(hours)) return;
             setLimitDraft(parseDailyLimit(String(Math.round(hours * 60))));
@@ -155,7 +152,6 @@ export function DailyPlanSetting() {
         >
           保存时段
         </button>
-        {saved ? <span className="text-xs text-ink-muted">{saved}</span> : null}
       </div>
     </section>
   );

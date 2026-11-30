@@ -2,6 +2,9 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/tauri";
 import { Modal } from "./Modal";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { backendErrorDetail } from "../lib/backendError";
+import { useUiStore } from "../store/ui";
 import { useActiveTrack, useTrackMutations, useTracks } from "../hooks/useTracks";
 import { useGoalMutations, useGoals } from "../hooks/useGoals";
 import { resolvePrimaryGoal } from "../lib/goals";
@@ -34,12 +37,10 @@ export function TrackSetting() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [templateId, setTemplateId] = useState<TrackTemplateId>("custom");
-  const [msg, setMsg] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Track | null>(null);
+  const showNotice = useUiStore((s) => s.showNotice);
 
-  const openDialog = () => {
-    setMsg("");
-    setOpen(true);
-  };
+  const openDialog = () => setOpen(true);
 
   /** 主目标跟着主赛道走，否则倒计时会挂在上一条赛道上。 */
   const movePrimaryGoal = async (trackId: number) => {
@@ -57,7 +58,6 @@ export function TrackSetting() {
   };
 
   const switchTo = async (track: Track) => {
-    setMsg("");
     try {
       await upsert.mutateAsync({
         id: track.id,
@@ -69,16 +69,15 @@ export function TrackSetting() {
       await movePrimaryGoal(track.id);
       await queryClient.invalidateQueries({ queryKey: ["subjects"] });
       setOpen(false);
-      setMsg(`已切换到「${track.name}」。`);
+      showNotice("success", `已切换到「${track.name}」。`);
     } catch (error) {
-      setMsg(`切换失败：${String(error)}`);
+      showNotice("error", backendErrorDetail(error, "切换失败，请重试。"));
     }
   };
 
   const create = async () => {
     const template = trackTemplateById(templateId);
     const title = name.trim() || template.name;
-    setMsg("");
     try {
       const track = await upsert.mutateAsync({
         name: title,
@@ -104,22 +103,23 @@ export function TrackSetting() {
       await queryClient.invalidateQueries({ queryKey: ["subjects"] });
       setName("");
       setOpen(false);
-      setMsg(`已切换到「${title}」。`);
+      showNotice("success", `已切换到「${title}」。`);
     } catch (error) {
-      setMsg(`创建失败：${String(error)}`);
+      showNotice("error", backendErrorDetail(error, "创建失败，请重试。"));
     }
   };
 
-  const drop = async (track: Track) => {
-    if (!window.confirm(`删除赛道「${track.name}」？历史成绩会保留。`)) return;
-    setMsg("");
+  const drop = async () => {
+    if (!pendingDelete) return;
+    const track = pendingDelete;
+    setPendingDelete(null);
     try {
       await remove.mutateAsync(track.id);
       await queryClient.invalidateQueries({ queryKey: ["subjects"] });
       setOpen(false);
-      setMsg(`已删除「${track.name}」。`);
+      showNotice("success", `已删除「${track.name}」。`);
     } catch (error) {
-      setMsg(`删除失败：${String(error)}`);
+      showNotice("error", backendErrorDetail(error, "删除失败，请重试。"));
     }
   };
 
@@ -136,7 +136,7 @@ export function TrackSetting() {
         </button>
       </div>
       <p className="text-xs text-ink-muted">
-        一条赛道就是一套科目 + 一套目标。切换后，个人档案里的科目清单和成绩页都会跟着换。
+        一个学习方向就是一套科目 + 一套目标。切换后，个人档案里的科目清单和成绩页都会跟着换。
       </p>
 
       <ul className="space-y-2">
@@ -158,8 +158,6 @@ export function TrackSetting() {
         ))}
       </ul>
 
-      {!open && msg ? <p className="text-sm text-ink-muted">{msg}</p> : null}
-
       <Modal
         open={open}
         title="切换学习方向"
@@ -176,7 +174,7 @@ export function TrackSetting() {
       >
         <div className="space-y-4">
           <div>
-            <h3 className="mb-2 text-sm text-ink">已有赛道</h3>
+            <h3 className="mb-2 text-sm text-ink">已有方向</h3>
             <ul className="space-y-2">
               {tracks.map((track) => {
                 const current = active?.id === track.id;
@@ -206,7 +204,7 @@ export function TrackSetting() {
                       <button
                         type="button"
                         className="text-xs text-ink-muted hover:text-ink"
-                        onClick={() => void drop(track)}
+                        onClick={() => setPendingDelete(track)}
                       >
                         删除
                       </button>
@@ -218,7 +216,7 @@ export function TrackSetting() {
           </div>
 
           <div className="border-t border-white/5 pt-4">
-            <h3 className="mb-2 text-sm text-ink">新建赛道</h3>
+            <h3 className="mb-2 text-sm text-ink">新建方向</h3>
             <div className="flex flex-wrap items-end gap-2">
               <label htmlFor="track-template" className="block text-sm">
                 模板
@@ -255,13 +253,18 @@ export function TrackSetting() {
             </div>
           </div>
 
-          {msg ? (
-            <p role="status" className="text-sm text-ink-muted">
-              {msg}
-            </p>
-          ) : null}
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        title="彻底删除这个学习方向？"
+        description={`「${pendingDelete?.name ?? ""}」会被删除，历史成绩会保留。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => void drop()}
+        onClose={() => setPendingDelete(null)}
+      />
     </section>
   );
 }

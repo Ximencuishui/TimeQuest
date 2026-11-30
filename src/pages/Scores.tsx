@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
 import { Modal } from "../components/Modal";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyState, ErrorState, LoadingState } from "../components/StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 import { ScoreTrendChart } from "../components/ScoreTrendChart";
 import { useExamSessionMutations, useExamSessions } from "../hooks/useExamSessions";
 import { useGoals } from "../hooks/useGoals";
@@ -54,7 +57,7 @@ function ExamEntryDialog({
       await create.mutateAsync(parsed.payload);
       onClose();
     } catch (e) {
-      setError(String(e));
+      setError(backendErrorDetail(e, "保存成绩失败，请稍后再试。"));
     }
   };
 
@@ -195,6 +198,7 @@ export function Scores() {
   const { data: goals = [] } = useGoals();
   const { remove } = useExamSessionMutations();
   const [open, setOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<ExamSession | null>(null);
   const line = profile ? profileLine(profile.grade, profile.region) : "";
 
   // 总分目标跟着主目标走：它落在 `goals.target_score`，不再从旧档案读。
@@ -207,11 +211,7 @@ export function Scores() {
     return next;
   }, [primaryGoal, subjects]);
 
-  const onDelete = (session: ExamSession) => {
-    if (window.confirm(`确认删除「${session.name}」？`)) {
-      remove.mutate(session.id);
-    }
-  };
+  const onDelete = (session: ExamSession) => setPendingDelete(session);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -240,13 +240,14 @@ export function Scores() {
       ) : null}
 
       {isLoading ? (
-        <p className="text-sm text-ink-muted">加载中…</p>
+        <LoadingState />
       ) : isError ? (
-        <p className="text-sm text-ink-muted">成绩列表暂时读不出来。</p>
+        <ErrorState>成绩列表暂时读不出来。</ErrorState>
       ) : sessions.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          还没有成绩记录。记下一次考试后，这里会画出和目标的距离。
-        </p>
+        <EmptyState
+          title="还没有成绩记录"
+          hint="记下一次考试后，这里会画出和目标的距离。"
+        />
       ) : (
         <div className="space-y-3">
           {profile ? (
@@ -264,6 +265,19 @@ export function Scores() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        title="彻底删除这场考试？"
+        description={`「${pendingDelete?.name ?? ""}」的成绩记录会永久删除，无法恢复。`}
+        confirmLabel="彻底删除"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDelete) remove.mutate(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+        onClose={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

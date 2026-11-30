@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LoadingState } from "../components/StateViews";
+import { backendErrorDetail } from "../lib/backendError";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PluginKnowledgeLibrary } from "../components/PluginKnowledgeLibrary";
 import { PluginTextbookLibrary } from "../components/PluginTextbookLibrary";
@@ -197,6 +200,8 @@ export function PluginDetail() {
   const { data: plugins = [], isLoading } = usePlugins();
   const { install, uninstall } = usePluginMutations();
   const [error, setError] = useState("");
+  const [uninstallOpen, setUninstallOpen] = useState(false);
+  const [uninstallError, setUninstallError] = useState<string | null>(null);
 
   const plugin = plugins.find((item) => item.id === pluginId);
   const installing = install.isPending && install.variables === pluginId;
@@ -207,21 +212,16 @@ export function PluginDetail() {
     try {
       await install.mutateAsync(pluginId);
     } catch (e) {
-      setError(`下载失败：${String(e)}`);
+      setError(`下载失败：${backendErrorDetail(e, "请稍后再试。")}`);
     }
   };
 
   const onUninstall = async () => {
-    setError("");
-    try {
-      await uninstall.mutateAsync(pluginId);
-    } catch (e) {
-      setError(`卸载失败：${String(e)}`);
-    }
+    await uninstall.mutateAsync(pluginId);
   };
 
   if (isLoading) {
-    return <p className="text-sm text-ink-muted">加载中…</p>;
+    return <LoadingState />;
   }
 
   if (!plugin) {
@@ -272,7 +272,7 @@ export function PluginDetail() {
               <button
                 type="button"
                 disabled={uninstalling}
-                onClick={onUninstall}
+                onClick={() => setUninstallOpen(true)}
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-ink-muted transition hover:text-ink disabled:opacity-50"
               >
                 {uninstalling ? "卸载中…" : "卸载"}
@@ -324,6 +324,28 @@ export function PluginDetail() {
           initialTopicId={searchParams.get("topic")}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={uninstallOpen}
+        title="卸载这个插件？"
+        description={`「${plugin.name}」及其本地数据会一起移除，重新下载前无法使用。`}
+        confirmLabel="卸载插件"
+        tone="danger"
+        error={uninstallError}
+        onConfirm={async () => {
+          try {
+            await onUninstall();
+            setUninstallError(null);
+            setUninstallOpen(false);
+          } catch (e) {
+            setUninstallError(backendErrorDetail(e, "卸载失败，请稍后再试。"));
+          }
+        }}
+        onClose={() => {
+          setUninstallError(null);
+          setUninstallOpen(false);
+        }}
+      />
     </div>
   );
 }

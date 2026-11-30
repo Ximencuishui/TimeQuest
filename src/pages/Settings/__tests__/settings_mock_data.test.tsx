@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_USER_PROFILE } from "../../../lib/profile";
+import { useUiStore } from "../../../store/ui";
 import { makeGoal, setGoalFixtures } from "../../../test/mockGoals";
 import { Settings } from "../../Settings.tsx";
 
@@ -61,9 +62,8 @@ describe("Settings mock data", () => {
     cleanup();
   });
 
-  it("settings_clear_mock_highlights_and_confirms_before_delete", async () => {
+  it("settings_clear_mock_uses_in_app_confirm_and_global_notice", async () => {
     hasMock = true;
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderSettings();
 
     const button = await screen.findByRole("button", { name: "清除所有演示数据" });
@@ -74,16 +74,17 @@ describe("Settings mock data", () => {
     expect(screen.getByText("当前有演示数据。清除只会去掉这些演示记录。")).toBeInTheDocument();
 
     fireEvent.click(button);
-    expect(confirm).toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toHaveTextContent("彻底删除演示数据？");
     expect(mockedInvoke).not.toHaveBeenCalledWith("clear_mock_data");
-    expect(button).toHaveAttribute("data-highlighted", "true");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    confirm.mockReturnValue(true);
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "彻底删除" }));
     await waitFor(() => {
       expect(button).toHaveAttribute("data-highlighted", "false");
     });
-    expect(screen.getByText("演示数据已清除。")).toBeInTheDocument();
     expect(mockedInvoke).toHaveBeenCalledWith("clear_mock_data");
+    expect(useUiStore.getState().notice?.text).toBe("演示数据已清除。");
   });
 });

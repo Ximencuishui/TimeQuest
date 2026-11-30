@@ -126,7 +126,7 @@ describe("Settings exam date", () => {
     const input = primaryDateInput();
     fireEvent.change(input, { target: { value: "2025-06-07" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "确认" }));
+    fireEvent.click(screen.getByRole("button", { name: "仍使用" }));
 
     expect(storedPrimaryDate()).toBe("2025-06-07");
     expect(upsert.mutate).toHaveBeenCalledWith(

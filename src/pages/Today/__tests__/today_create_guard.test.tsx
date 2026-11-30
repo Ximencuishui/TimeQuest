@@ -100,7 +100,7 @@ describe("Today create guard", () => {
     fireEvent.click(screen.getByRole("button", { name: "创建" }));
 
     await waitFor(() => {
-      expect(screen.getByText("时段重叠")).toBeInTheDocument();
+      expect(screen.getByText("排期时间重叠")).toBeInTheDocument();
     });
     expect(callsFor("create_session")).toBe(0);
     expect(screen.getByText(/和下面 1 条排期重叠/)).toBeInTheDocument();
@@ -108,14 +108,14 @@ describe("Today create guard", () => {
     // 选「改时间」：不保存，回到编辑状态。
     fireEvent.click(screen.getByRole("button", { name: "改时间" }));
     await waitFor(() => {
-      expect(screen.queryByText("时段重叠")).not.toBeInTheDocument();
+      expect(screen.queryByText("排期时间重叠")).not.toBeInTheDocument();
     });
     expect(callsFor("create_session")).toBe(0);
 
     // 再提交一次并选「仍然保存」：这次才落库。
     fireEvent.click(screen.getByRole("button", { name: "创建" }));
     await waitFor(() => {
-      expect(screen.getByText("时段重叠")).toBeInTheDocument();
+      expect(screen.getByText("排期时间重叠")).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole("button", { name: "仍然保存" }));
     await waitFor(() => {
