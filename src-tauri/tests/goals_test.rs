@@ -55,6 +55,14 @@ fn primary_count(goals: &[Goal]) -> usize {
     goals.iter().filter(|goal| goal.is_primary).count()
 }
 
+/// 默认目标名虽与默认赛道名共用常量，测试仍用字面量钉住当前值，
+/// 防止改默认赛道名时后端默认目标悄悄漂移。
+#[test]
+fn default_goal_name_keeps_the_gaokao_literal() {
+    assert_eq!(DEFAULT_GOAL_NAME, "高考");
+    assert_eq!(DEFAULT_GOAL_DATE, "2027-06-07");
+}
+
 #[tokio::test]
 async fn goals_crud_validates_and_keeps_one_primary() {
     let (path, conn) = open_rusqlite_migrated().await;

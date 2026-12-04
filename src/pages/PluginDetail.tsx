@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MistakeReviewCards } from "../components/MistakeReviewCards";
 import { LoadingState } from "../components/StateViews";
 import { backendErrorDetail } from "../lib/backendError";
+import { MISTAKE_REVIEW_PLUGIN_ID } from "../lib/constants";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PluginKnowledgeLibrary } from "../components/PluginKnowledgeLibrary";
 import { PluginTextbookLibrary } from "../components/PluginTextbookLibrary";
@@ -259,6 +261,11 @@ export function PluginDetail() {
         <div className="min-w-0">
           <h1 className="font-display text-2xl">{plugin.name}</h1>
           <p className="mt-1 text-sm text-ink-muted">{plugin.summary}</p>
+          {plugin.provides?.track?.name ? (
+            <p className="mt-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2 text-xs text-ink-muted">
+              「{plugin.provides.track.name}」赛道已内置启用；安装这个包只补充随包资源，不会替换默认赛道。
+            </p>
+          ) : null}
           <p className="mt-1 text-xs text-ink-muted">
             {plugin.author} · v{plugin.version} · {plugin.size_kb} KB
           </p>
@@ -323,6 +330,10 @@ export function PluginDetail() {
           initialSubject={searchParams.get("subject")}
           initialTopicId={searchParams.get("topic")}
         />
+      ) : null}
+
+      {plugin.installed && plugin.id === MISTAKE_REVIEW_PLUGIN_ID ? (
+        <MistakeReviewCards />
       ) : null}
 
       <ConfirmDialog

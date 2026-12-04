@@ -26,6 +26,9 @@ export const KNOWLEDGE_GRAPH_DISCLAIMER =
 /** 知识图谱插件的 id。任务考点从这里挑知识点。 */
 export const KNOWLEDGE_GRAPH_PLUGIN_ID = "cn-knowledge-graph";
 
+/** 错题复习卡插件 id；待复习数量与抽卡都走这个插件的选项。 */
+export const MISTAKE_REVIEW_PLUGIN_ID = "mistake-review-cards";
+
 /**
  * 一天最多安排多少分钟的学习（12 小时）。
  *

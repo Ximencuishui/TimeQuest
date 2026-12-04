@@ -11,6 +11,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_GOAL_NAME } from "../constants";
+import { DEFAULT_TRACK_TEMPLATE_ID, trackTemplateById } from "../track";
 
 /** 受检的前端文件：共享层 + 纯函数内核。 */
 const GUARDED_MODULES = [
@@ -84,5 +86,10 @@ describe("前端零污染护栏", () => {
   it("护栏不是空转的：领域适配层里确实有学科名", () => {
     const track = readSource("src/lib/track.ts");
     expect(track).toContain("数学");
+  });
+
+  it("默认赛道单点定义且与共享常量一致", () => {
+    expect(DEFAULT_TRACK_TEMPLATE_ID).toBe("gaokao");
+    expect(trackTemplateById(DEFAULT_TRACK_TEMPLATE_ID).goalName).toBe(DEFAULT_GOAL_NAME);
   });
 });

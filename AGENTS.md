@@ -85,6 +85,7 @@
 | method_share_only_counts_study_tag | method 占比分母只含 study（100），听课 40%、刷题 60%；sport/game 不入分母 | `src-tauri/tests/stats_test.rs` |
 | completion_writes_study_tag_by_default | `complete_session_impl` 插入 `tag_type='study'`、`method='刷题'` | `src-tauri/tests/stats_test.rs` |
 | manual_log_respects_selected_tag_type | 无 session 的 sport 流水进入 tag 合计，不进入 method 分母 | `src-tauri/tests/stats_test.rs` |
+| project_logs_stay_out_of_learning_stats | 项目归口工时只进项目汇总，不进 tag 合计 / 方式占比 / 计划vs实际（统计隔离护栏） | `src-tauri/tests/stats_test.rs` |
 | unknown_subject_stays_in_plan_vs_actual | （原提案 `manual_log_unknown_subject_and_method_remain_in_stats` 之 A）自定义 subject / NULL→未分类 按原串进计划vs实际；总实际分钟不因未知科目减少 | `src-tauri/tests/stats_test.rs` |
 | unknown_method_stays_in_method_share | （同上之 B）未知 method 进 study 分母并自成一组，不归「其他」、不丢弃 | `src-tauri/tests/stats_test.rs` |
 | subject_whitespace_is_not_normalized | （同上之 C）subject 尾随空格不 trim，统计拆成两组（开放字符串语义） | `src-tauri/tests/stats_test.rs` |
@@ -182,6 +183,7 @@
 | countdown_panel_recomputes_when_target_changes_to_past | 目标从未来改为过去：立刻「已到达」，原天数消失，无 console.error | `src/components/__tests__/countdown_panel.test.tsx` |
 | countdown_panel_past_target_hides_day_field_if_design_requires | 已过：隐藏「天」，保留「今日任务全部完成」与「0 周」「0 月」 | `src/components/__tests__/countdown_panel.test.tsx` |
 | widget_page_renders_countdown | 悬浮窗渲染高考倒计时大数字、进行中场次，以及拖拽区域和关闭按钮 | `src/pages/__tests__/widget_page.test.tsx` |
+| widget_page_shows_pending_review_count | 悬浮窗显示待复习错题数量 | `src/pages/__tests__/widget_page.test.tsx` |
 | widget_label_skips_main_shell | 窗口 label 为 `widget` 时只渲染 WidgetPage，不挂侧边栏、今日排期和悬浮窗开关 | `src/pages/__tests__/widget_page.test.tsx` |
 | session_notifier_fires_prep_then_start_once | 08:55 课前 5 分钟提醒，09:00 开课提醒，09:01 不再弹 | `src/hooks/__tests__/session_notifier.test.tsx` |
 | session_notifier_stays_quiet_when_disabled_or_permission_denied | 设置关闭或系统权限拒绝时不调用 sendNotification，也不把错误打到控制台 | `src/hooks/__tests__/session_notifier.test.tsx` |
@@ -265,6 +267,8 @@
 | today_delete_asks_confirmation_then_calls_delete_session | 今日页删除先确认再调 `delete_session` | `src/pages/Today/__tests__/today_delete_session.test.tsx` |
 | today_delete_cancel_keeps_the_session | 取消不删，场次仍在 | `src/pages/Today/__tests__/today_delete_session.test.tsx` |
 | today_create_confirms_overlap_before_saving | 与已有排期重叠时先弹确认再写 | `src/pages/Today/__tests__/today_create_guard.test.tsx` |
+| today_shows_a_link_when_mistake_reviews_are_due | 有待复习错题时今日面板显示数量与跳转链接 | `src/pages/Today/__tests__/today_create_guard.test.tsx` |
+| today_create_rejects_inverted_time_range_without_calling_backend | 开始晚于结束时拒绝保存且不调用后端 | `src/pages/Today/__tests__/today_create_guard.test.tsx` |
 | calculate_today_remaining_minutes_merges_duplicate_slots | 同一时段重复排期按并集合并，不重复计时长 | `src/lib/__tests__/studyCountdown.test.ts` |
 | calculate_today_remaining_minutes_merges_partial_overlap | 部分重叠也合并成一段 | `src/lib/__tests__/studyCountdown.test.ts` |
 | calculate_today_remaining_minutes_caps_at_daily_limit | 今日待学时长不超过每日上限 | `src/lib/__tests__/studyCountdown.test.ts` |
@@ -390,6 +394,12 @@
 | frontend_types_match_the_serialized_field_names | 前端 `types.ts` 字段名与后端序列化键名逐个对齐 | `src-tauri/tests/mistakes_test.rs` |
 | topic_mistakes_uses_the_same_field_names_as_the_mistake_model | 图谱侧错题与错题本错题用同名字段 | `src-tauri/tests/mistakes_test.rs` |
 | import_normalizes_blank_graph_fields | 备份里的图谱三列是空白串时，导入后按「没挂知识点」处理 | `src-tauri/tests/mistakes_test.rs` |
+| cards_respect_subject_daily_limit_and_only_pending | 复习卡按科目抽取，受 daily_cards 上限与 only_pending 真实约束；统计不受上限影响 | `src-tauri/tests/mistake_review_test.rs` |
+| completion_is_idempotent_within_one_local_day | 同日重复完成复习卡不重复扣减待复习数、不刷 review_count；隔天重新到期 | `src-tauri/tests/mistake_review_test.rs` |
+| bad_option_values_fall_back_without_errors | 复习卡选项坏值回落默认 10 张，不报错 | `src-tauri/tests/mistake_review_test.rs` |
+| export_import_keeps_review_state | 备份往返保留 last_reviewed_at / review_count | `src-tauri/tests/mistake_review_test.rs` |
+| 按科目抽卡、翻面看思路、完成后更新待复习数 | 复习卡 UI 抽卡、翻面、完成并刷新待复习数 | `src/components/__tests__/mistake_review_cards.test.tsx` |
+| 没有到期错题时显示空态 | 复习卡无到期错题时给空态，不渲染卡片 | `src/components/__tests__/mistake_review_cards.test.tsx` |
 | full_paper_needs_no_scaling | 六科齐不折算 | `src/lib/__tests__/scoreScaling.test.ts` |
 | missing_biology_scales_the_total_to_the_six_subject_scale | 缺考生物按比例折算 | `src/lib/__tests__/scoreScaling.test.ts` |
 | several_missing_subjects_scale_by_the_taken_share | 缺多科按已考占比折算 | `src/lib/__tests__/scoreScaling.test.ts` |
@@ -421,7 +431,10 @@
 | toolbox_opens_the_plugin_page_when_the_plugin_icon_is_clicked | 点插件图标跳到 `/toolbox/plugins/<id>` | `src/pages/__tests__/toolbox_page.test.tsx` |
 | toolbox_marks_plugins_that_are_not_installed | 未安装插件格子带「未安装」角标 | `src/pages/__tests__/toolbox_page.test.tsx` |
 | toolbox_hides_the_badge_for_installed_plugins | 已安装插件格子不带角标 | `src/pages/__tests__/toolbox_page.test.tsx` |
+| toolbox_marks_uninstalled_track_packages_as_optional_add_ons | 未安装的赛道包显示「可选增强」，不再显示会误导的「未安装」 | `src/pages/__tests__/toolbox_page.test.tsx` |
 | plugin_detail_shows_the_plugin_manifest | 详情页显示名称、作者、版本、体积与能力列表 | `src/pages/__tests__/plugin_detail.test.tsx` |
+| plugin_detail_explains_builtin_track_for_track_packages | 赛道包详情页说明内置赛道已启用，安装只补充随包资源 | `src/pages/__tests__/plugin_detail.test.tsx` |
+| plugin_detail_shows_review_cards_after_the_review_plugin_is_installed | 错题复习卡插件安装后详情页出现复习卡工作区 | `src/pages/__tests__/plugin_detail.test.tsx` |
 | plugin_detail_downloads_and_installs_the_plugin | 点「下载并安装」调 `install_plugin`；出现「已安装」与「卸载」 | `src/pages/__tests__/plugin_detail.test.tsx` |
 | plugin_detail_shows_options_after_install | 装好才渲染选项；改值点保存调 `set_plugin_option` | `src/pages/__tests__/plugin_detail.test.tsx` |
 | plugin_detail_uninstalls_the_plugin | 点「卸载」调 `uninstall_plugin` | `src/pages/__tests__/plugin_detail.test.tsx` |
@@ -484,6 +497,7 @@
 | plugin_detail_saves_a_select_option_right_away | `select` 选项渲染成下拉，改完直接存 | `src/pages/__tests__/plugin_detail.test.tsx` |
 | textbook_plugin_options_carry_user_facing_text | 教材库选项都带中文说明、中文候选名，并标了高级与敏感 | `src-tauri/tests/plugins_test.rs` |
 | plugin_option_defaults_are_backward_compatible | 没写新字段的旧插件选项：help 空、不算高级、不敏感 | `src-tauri/tests/plugins_test.rs` |
+| focus_25_plugin_is_not_in_the_catalog | focus-25 未接线且虚假宣称，已从内置插件仓库下架，不得回填 | `src-tauri/tests/plugins_test.rs` |
 | plugin_detail_folds_advanced_options_away_by_default | 高级选项默认收在折叠区；全是高级项时不再摆一个空的「设置」标题 | `src/pages/__tests__/plugin_detail.test.tsx` |
 | plugin_detail_shows_friendly_choice_names_instead_of_raw_values | 下拉显示「标准通道（推荐）」，不是 blob / raw | `src/pages/__tests__/plugin_detail.test.tsx` |
 | plugin_detail_masks_the_token_field_and_explains_it | 令牌用密码框渲染，并带一句给普通用户看的说明 | `src/pages/__tests__/plugin_detail.test.tsx` |
@@ -759,6 +773,7 @@
 | textbook_combobox_reopens_when_the_subject_changes | 换科目后书目列表按新科目重新展开（收起只是浮层副作用，不是放弃选择） | `src/components/__tests__/textbook_combobox.test.tsx` |
 | textbook_combobox_stays_closed_after_escape_even_if_the_subject_changes | ESC 是明确放弃选择：之后换科目不再自动弹出 | `src/components/__tests__/textbook_combobox.test.tsx` |
 | goals_crud_validates_and_keeps_one_primary | 目标增删改；设 primary 时其它自动置 false | `src-tauri/tests/goals_test.rs` |
+| default_goal_name_keeps_the_gaokao_literal | 默认目标名/日期用字面量钉住「高考 / 2027-06-07」，防止共用常量后静默漂移 | `src-tauri/tests/goals_test.rs` |
 | goals_seed_default_goal_is_idempotent | 默认目标重复播种不重复插行 | `src-tauri/tests/goals_test.rs` |
 | goals_survive_export_import_round_trip | 目标导出导入往返保留 | `src-tauri/tests/goals_test.rs` |
 | goals_import_v1_payload_without_goals_key_falls_back_to_default | v1 payload 无 `goals` 键时回落默认目标 | `src-tauri/tests/goals_test.rs` |
@@ -784,6 +799,7 @@
 | gaokao_full_marks_migration_keeps_custom_values | 老库满分归一为语数英 150 / 物化生 100；用户改过的满分与目标分不动 | `src-tauri/tests/migration_test.rs` |
 | core_modules_have_no_domain_constants | 内核模块源码里没有领域常量（护栏） | `src-tauri/tests/domain_isolation_test.rs` |
 | core_modules_do_not_read_the_legacy_score_table | 内核模块不再读旧 `exam_records` 表 | `src-tauri/tests/domain_isolation_test.rs` |
+| project_domain_does_not_write_learning_rewards | 项目域 / 手动流水源码不含 `user_stats` / `xp_awarded` / `achievement` / `gamification` / `complete_session`（双域边界护栏） | `src-tauri/tests/domain_isolation_test.rs` |
 | domain_constants_live_outside_the_core | 领域常量只落在赛道/内容包层 | `src-tauri/tests/domain_isolation_test.rs` |
 | rust_business_code_never_reads_subject_targets | Rust 业务代码不再读旧 `subject_targets` | `src-tauri/tests/subject_dict_guard_test.rs` |
 | frontend_never_reads_subject_targets | 前端不再读旧 `subject_targets` | `src-tauri/tests/subject_dict_guard_test.rs` |
@@ -890,6 +906,7 @@
 | a_scored_subject_without_a_full_mark_does_not_inflate_the_scaled_total | 已考但没配满分的科目不进折算分子分母，折算总分不虚高 | `src/lib/__tests__/scoreScaling.test.ts` |
 | %s 不该出现领域常量 | 前端共享层（types / constants）与内核（gamification）不许出现领域常量 | `src/lib/__tests__/domain_isolation.test.ts` |
 | 护栏不是空转的：领域适配层里确实有学科名 | 前端护栏自证不是空转：领域适配层里确实有学科名 | `src/lib/__tests__/domain_isolation.test.ts` |
+| 默认赛道单点定义且与共享常量一致 | 引导默认模板 id 由赛道层单点提供，且默认目标名与赛道模板一致（不改用户可见行为） | `src/lib/__tests__/domain_isolation.test.ts` |
 | settings_profile_save_invokes_update_user_profile | 档案只存头像/年级/地区/总分目标；各科目标走 `subjects` 表；总分目标留空时提示各科合计 | `src/pages/Settings/__tests__/settings_profile.test.tsx` |
 | settings_profile_clearing_total_target_sends_explicit_clear_flag | 总分目标留空时档案写 null，主目标收到显式 clearTargetScore=true | `src/pages/Settings/__tests__/settings_profile.test.tsx` |
 | settings_profile_grade_and_region_use_choices | 改年级先弹确认框；日期规则来自当前赛道，取消不写库，确认后写档案并改目标日 | `src/pages/Settings/__tests__/settings_profile.test.tsx` |
@@ -1380,6 +1397,13 @@
 - **目录只到「章 + 节」**，知识点留空让学生在任务详情里自己补。目录页页码列要剥掉；页码前的 `/` 也要剥，否则小节标题尾巴上会留斜杠。
 - **导入后的教材不出现在「从教材导入」的第一步**：那个列表只含内置教材（`list_available_textbooks`）。插件页下载完直接给「勾选已掌握」的入口（`TextbookImportWizard` 的 `preloaded`），不走选书那一步。
 - 由 `builtin_catalog_lists_textbooks_with_dimensions` / `sharded_book_joins_parts_into_one_pdf` / `failed_download_leaves_no_partial_file` / `interrupted_download_resumes_from_where_it_stopped` / `server_ignoring_range_restarts_the_shard` / `size_mismatch_is_reported_and_nothing_is_left` / `decodes_chinese_through_the_font_tounicode_table` / `turns_the_parsed_outline_into_a_task_through_the_import_wizard` / `rate_limit_message_points_to_the_channel_not_to_signing_up` / `missing_file_and_server_errors_keep_their_own_wording` 锁定。
+
+### 插件投产门槛
+
+- **清单只能声明已接线的能力。** 未接线的选项 / 能力不得作为可安装插件上架。`focus-25` 曾声明 25/5 循环与 `focus_minutes` / `break_minutes`，但生产代码没有消费者，已下架；不要再以可安装插件形式放回工具箱。
+- **番茄钟参数不等于运行时循环。** `pomodoro_plan` 只生成排期常用时长，不驱动 `FocusMode` 的专注/休息阶段，不能作为 `focus-25` 已实现的证据。
+- **`mistake-review-cards` 已按门槛补齐后恢复上架**：选项真实驱动抽卡、今日面板 / Widget 有数量、后端有集成测试。
+- 复习卡新增迁移 `20261203000000_add_mistake_review` 与命令 `list_mistake_review_cards` / `mistake_review_counts` / `complete_mistake_review`；选项驱动与本地日幂等由 `mistake_review_test.rs` 锁定。今日面板 / Widget 的数量入口仅在插件已安装时展示。
 
 ### 插件选项的文案约定
 

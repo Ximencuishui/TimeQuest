@@ -2,7 +2,11 @@ use crate::commands::app_settings::{
     get_list_setting_impl, TRACK_MISTAKE_REASONS_SETTING_KEY,
 };
 use crate::db::{with_db, DbState};
-use crate::models::{CreateMistakePayload, Mistake, UpdateMistakePayload};
+use crate::models::{
+    CreateMistakePayload, Mistake, MistakeReviewCounts, MistakeReviewSubjectCount,
+    UpdateMistakePayload,
+};
+use crate::plugins::plugin_options_impl;
 use rusqlite::{params, Connection};
 use tauri::State;
 
@@ -125,10 +129,12 @@ fn map_mistake(row: &rusqlite::Row<'_>) -> rusqlite::Result<Mistake> {
         graph_topic_name: row.get(10)?,
         created_at: row.get(6)?,
         updated_at: row.get(7)?,
+        last_reviewed_at: row.get(11)?,
+        review_count: row.get(12)?,
     })
 }
 
-const MISTAKE_COLUMNS: &str = "id, subject, title, reason, correct_note, is_mastered, created_at, updated_at, graph_topic_id, graph_subject, graph_topic_name";
+const MISTAKE_COLUMNS: &str = "id, subject, title, reason, correct_note, is_mastered, created_at, updated_at, graph_topic_id, graph_subject, graph_topic_name, last_reviewed_at, review_count";
 
 fn fetch_mistake(conn: &Connection, id: i64) -> Result<Mistake, String> {
     conn.query_row(
@@ -298,4 +304,143 @@ pub fn delete_mistake_impl(conn: &Connection, id: i64) -> Result<(), String> {
 #[tauri::command]
 pub fn delete_mistake(state: State<'_, DbState>, id: i64) -> Result<(), String> {
     with_db(&state, |conn| delete_mistake_impl(conn, id))
+}
+
+/// 复习卡插件 id；`daily_cards` / `only_pending` 两个选项从这里读。
+pub const MISTAKE_REVIEW_PLUGIN_ID: &str = "mistake-review-cards";
+pub const ALL_MISTAKE_SUBJECTS: &str = "全部";
+const DEFAULT_DAILY_CARDS: usize = 10;
+const MAX_DAILY_CARDS: usize = 50;
+
+/// 插件选项 →（每日抽卡上限，是否只复习未订正）。
+///
+/// 没装插件 / 没设置过都用包里的默认值；坏值不报错，退回默认值。
+fn review_options(conn: &Connection) -> Result<(usize, bool), String> {
+    let values = plugin_options_impl(conn, MISTAKE_REVIEW_PLUGIN_ID)?;
+    let daily = values
+        .iter()
+        .find(|value| value.key == "daily_cards")
+        .and_then(|value| value.value.trim().parse::<usize>().ok())
+        .unwrap_or(DEFAULT_DAILY_CARDS)
+        .clamp(1, MAX_DAILY_CARDS);
+    let only_pending = values
+        .iter()
+        .find(|value| value.key == "only_pending")
+        .map(|value| {
+            !matches!(
+                value.value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "no"
+            )
+        })
+        .unwrap_or(true);
+    Ok((daily, only_pending))
+}
+
+/// 当天到期条件：没复习过，或上次复习不是今天。按本地日算。
+fn due_filter(only_pending: bool) -> &'static str {
+    if only_pending {
+        "is_mastered = 0 AND (last_reviewed_at IS NULL OR date(last_reviewed_at) < date('now','localtime'))"
+    } else {
+        "last_reviewed_at IS NULL OR date(last_reviewed_at) < date('now','localtime')"
+    }
+}
+
+/// 按科目抽取当天的复习卡；`subject` 为 None 或「全部」时不按科目过滤。
+pub fn list_mistake_review_cards_impl(
+    conn: &Connection,
+    subject: Option<&str>,
+) -> Result<Vec<Mistake>, String> {
+    let (daily, only_pending) = review_options(conn)?;
+    let filter = due_filter(only_pending);
+    let subject = subject
+        .map(normalize_subject)
+        .filter(|value| value != ALL_MISTAKE_SUBJECTS);
+    let sql = match subject.as_ref() {
+        Some(_) => format!(
+            "SELECT {MISTAKE_COLUMNS} FROM mistakes WHERE ({filter}) AND subject = ?1
+             ORDER BY last_reviewed_at ASC, created_at DESC, id DESC LIMIT ?2"
+        ),
+        None => format!(
+            "SELECT {MISTAKE_COLUMNS} FROM mistakes WHERE ({filter})
+             ORDER BY last_reviewed_at ASC, created_at DESC, id DESC LIMIT ?1"
+        ),
+    };
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = match subject.as_ref() {
+        Some(value) => stmt.query_map(params![value, daily], map_mistake),
+        None => stmt.query_map(params![daily], map_mistake),
+    }
+    .map_err(|e| e.to_string())?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn list_mistake_review_cards(
+    state: State<'_, DbState>,
+    subject: Option<String>,
+) -> Result<Vec<Mistake>, String> {
+    with_db(&state, |conn| list_mistake_review_cards_impl(conn, subject.as_deref()))
+}
+
+/// 今日面板 / Widget 用的待复习数量，不受 `daily_cards` 上限影响。
+pub fn mistake_review_counts_impl(conn: &Connection) -> Result<MistakeReviewCounts, String> {
+    let (_daily, only_pending) = review_options(conn)?;
+    let filter = due_filter(only_pending);
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT subject, COUNT(*) FROM mistakes WHERE ({filter})
+             GROUP BY subject ORDER BY COUNT(*) DESC, subject ASC"
+        ))
+        .map_err(|e| e.to_string())?;
+    let by_subject = stmt
+        .query_map([], |row| {
+            Ok(MistakeReviewSubjectCount {
+                subject: row.get(0)?,
+                count: row.get(1)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let total = by_subject.iter().map(|item| item.count).sum();
+    Ok(MistakeReviewCounts { total, by_subject })
+}
+
+#[tauri::command]
+pub fn mistake_review_counts(state: State<'_, DbState>) -> Result<MistakeReviewCounts, String> {
+    with_db(&state, mistake_review_counts_impl)
+}
+
+/// 复习完成：同一本地日重复点只算一次，不会把 `review_count` 刷爆。
+pub fn complete_mistake_review_impl(
+    conn: &Connection,
+    id: i64,
+) -> Result<MistakeReviewCounts, String> {
+    let exists = conn
+        .query_row("SELECT 1 FROM mistakes WHERE id=?1", params![id], |_| Ok(true))
+        .unwrap_or(false);
+    if !exists {
+        return Err("错题不存在".to_string());
+    }
+    conn.execute(
+        "UPDATE mistakes
+            SET last_reviewed_at=datetime('now','localtime'),
+                review_count=review_count+1,
+                updated_at=datetime('now','localtime')
+          WHERE id=?1
+            AND (last_reviewed_at IS NULL OR date(last_reviewed_at) <> date('now','localtime'))",
+        params![id],
+    )
+    .map_err(|e| e.to_string())?;
+    mistake_review_counts_impl(conn)
+}
+
+#[tauri::command]
+pub fn complete_mistake_review(
+    state: State<'_, DbState>,
+    id: i64,
+) -> Result<MistakeReviewCounts, String> {
+    with_db(&state, |conn| complete_mistake_review_impl(conn, id))
 }

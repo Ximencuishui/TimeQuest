@@ -54,6 +54,8 @@ export function usePluginOptionMutation() {
     }) => api.setPluginOption(pluginId, key, value),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["plugin-options", vars.pluginId] });
+      // 复习卡的每日上限 / 只复习未订正由插件选项驱动，改完立即重抽。
+      qc.invalidateQueries({ queryKey: ["mistake-review"] });
     },
   });
 }

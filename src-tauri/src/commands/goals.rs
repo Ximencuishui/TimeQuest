@@ -15,7 +15,8 @@ pub const GOAL_KINDS: [&str; 3] = ["exam", "milestone", "deadline"];
 pub const GOAL_KIND_EXAM: &str = "exam";
 
 /// 导入旧备份（payload 里没有 goals 键）时补的默认目标。
-pub const DEFAULT_GOAL_NAME: &str = "高考";
+/// 名称与默认赛道同源，避免两处各自写死「高考」后漂移。
+pub const DEFAULT_GOAL_NAME: &str = crate::commands::tracks::DEFAULT_TRACK_NAME;
 pub const DEFAULT_GOAL_DATE: &str = "2027-06-07";
 
 const SELECT_GOAL: &str =

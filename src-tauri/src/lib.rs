@@ -32,9 +32,11 @@ pub use commands::knowledge_graph::{
 };
 pub use commands::logs::{compute_duration_min, create_log_impl};
 pub use commands::mistakes::{
-    create_mistake_impl, delete_mistake_impl, list_mistakes_impl, normalize_graph_link,
-    normalize_reason, normalize_reason_in, normalize_reason_with, normalize_subject,
-    reason_whitelist, update_mistake_impl, REASON_WHITELIST,
+    complete_mistake_review_impl, create_mistake_impl, delete_mistake_impl,
+    list_mistake_review_cards_impl, list_mistakes_impl, mistake_review_counts_impl,
+    normalize_graph_link, normalize_reason, normalize_reason_in, normalize_reason_with,
+    normalize_subject, reason_whitelist, update_mistake_impl, ALL_MISTAKE_SUBJECTS,
+    MISTAKE_REVIEW_PLUGIN_ID, REASON_WHITELIST,
 };
 pub use commands::mock::{clear_mock_data_impl, generate_mock_data_impl, has_mock_data_impl};
 pub use commands::notes::{
@@ -317,6 +319,9 @@ pub fn run() {
             commands::create_mistake,
             commands::update_mistake,
             commands::delete_mistake,
+            commands::list_mistake_review_cards,
+            commands::mistake_review_counts,
+            commands::complete_mistake_review,
             commands::get_user_stats,
             commands::list_user_achievements,
             commands::stats_plan_vs_actual,

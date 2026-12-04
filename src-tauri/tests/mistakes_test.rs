@@ -795,6 +795,8 @@ fn frontend_types_match_the_serialized_field_names() {
         graph_topic_name: Some("函数".to_string()),
         created_at: "2026-11-19 09:00:00".to_string(),
         updated_at: "2026-11-19 09:00:00".to_string(),
+        last_reviewed_at: None,
+        review_count: 0,
     };
     assert_type_fields(&source, "Mistake", &serde_json::to_value(&mistake).unwrap());
 
@@ -846,6 +848,8 @@ fn topic_mistakes_uses_the_same_field_names_as_the_mistake_model() {
         graph_topic_name: Some("函数".to_string()),
         created_at: "2026-11-19 09:00:00".to_string(),
         updated_at: "2026-11-19 09:00:00".to_string(),
+        last_reviewed_at: None,
+        review_count: 0,
     };
     let topic = TopicMistake {
         id: 7,

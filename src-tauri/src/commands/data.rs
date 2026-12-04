@@ -302,7 +302,7 @@ fn export_json_snapshot(conn: &Connection) -> Result<String, String> {
 
     let mistakes: Vec<Value> = {
         let mut stmt = conn
-            .prepare("SELECT id, subject, title, reason, correct_note, is_mastered, created_at, updated_at, graph_topic_id, graph_subject, graph_topic_name FROM mistakes")
+            .prepare("SELECT id, subject, title, reason, correct_note, is_mastered, created_at, updated_at, graph_topic_id, graph_subject, graph_topic_name, last_reviewed_at, review_count FROM mistakes")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -318,6 +318,8 @@ fn export_json_snapshot(conn: &Connection) -> Result<String, String> {
                     "graph_topic_id": r.get::<_, Option<String>>(8)?,
                     "graph_subject": r.get::<_, Option<String>>(9)?,
                     "graph_topic_name": r.get::<_, Option<String>>(10)?,
+                    "last_reviewed_at": r.get::<_, Option<String>>(11)?,
+                    "review_count": r.get::<_, i64>(12)?,
                 }))
             })
             .map_err(|e| e.to_string())?
@@ -1148,8 +1150,8 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
                 m.get("graph_topic_name").and_then(|v| v.as_str()).map(str::to_string),
             );
             tx.execute(
-                r#"INSERT INTO mistakes (id, subject, title, reason, correct_note, is_mastered, created_at, updated_at, graph_topic_id, graph_subject, graph_topic_name)
-                       VALUES (?1,?2,?3,?4,?5,?6,COALESCE(?7, datetime('now','localtime')), COALESCE(?8, datetime('now','localtime')),?9,?10,?11)"#,
+                r#"INSERT INTO mistakes (id, subject, title, reason, correct_note, is_mastered, created_at, updated_at, graph_topic_id, graph_subject, graph_topic_name, last_reviewed_at, review_count)
+                       VALUES (?1,?2,?3,?4,?5,?6,COALESCE(?7, datetime('now','localtime')), COALESCE(?8, datetime('now','localtime')),?9,?10,?11,?12,COALESCE(?13,0))"#,
                 params![
                     m.get("id").and_then(|v| v.as_i64()),
                     normalize_subject(m.get("subject").and_then(|v| v.as_str()).unwrap_or("")),
@@ -1163,6 +1165,8 @@ pub fn import_json_impl(conn: &Connection, json: &str) -> Result<(), String> {
                     graph_topic_id,
                     graph_subject,
                     graph_topic_name,
+                    m.get("last_reviewed_at").and_then(|v| v.as_str()),
+                    m.get("review_count").and_then(|v| v.as_i64()),
                 ],
             )
             .map_err(|e| e.to_string())?;

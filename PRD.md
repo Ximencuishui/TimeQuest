@@ -2,8 +2,8 @@
 
 **产品名**：TimeQuest
 **中文副标**：目标倒计时 · 自习推进器
-**文档版本**：v2.0
-**对应产品版本**：3.10.1（现状）→ 4.0.0（本次升级目标）
+**文档版本**：v2.1
+**对应产品版本**：3.10.1（基线）→ 4.1.0（当前）；§10 保留 4.0.0 升级阶段规划作为历史基线
 **形态**：Windows 桌面端轻量应用（Tauri 2 + React 19 + TypeScript + SQLite）
 **定位**：单机、本地优先、无账号、**运行无网络依赖**的考试型自学闭环工具（Windows 安装 WebView2 引导程序时需联网；Win10 1803+ / Win11 已内置）
 **核心闭环**：目标倒计时 → 任务/排期 → 完成/改期 → 标签统计 → 游戏化反馈 → 复盘
@@ -18,6 +18,7 @@
 |---|---|---|
 | v1.0 | 1.x – 2.0 | 初版：看板/任务/排期/完成流程/统计/便签/游戏化/设置 |
 | v2.0 | 3.10.1 → 4.0.0 | ① 补全 2.0 – 3.10 已实现但未入文档的功能（M10 – M13）② 定位由「高考专属」泛化为「考试型自学者通用」，新增 M14 目标与档案管理 ③ 补入 §5.5 赛道化数据模型与迁移策略 ④ 补入 §9.6 兼容性与迁移非功能需求 |
+| v2.1 | 4.1.0 | 补入个人项目管理后的架构演进决策（§6.5）：学习域与项目域并列、共享工时账本；高考为赛道非角色；UI/UX 差异化边界；演进阶段与底座重估触发条件；并修正 §1.4 与 4.1.0 现状冲突的表述 |
 
 ### 0.2 文档定位
 
@@ -45,6 +46,8 @@ TimeQuest 用一个本地桌面应用，把“目标看板 + 任务进度 + 时�
 
 同时，**内核保持赛道无关**：排期、完成、改期、XP、连击、统计这些能力只依赖「任务 / 场次 / 流水」三张表，不感知学科与考试；学科结构、计分口径、目标日期全部下沉为可配置数据（§5.5）。
 
+4.1.0 起，个人项目域作为与学习域并列的一等场景纳入；两域共享工时账本，但不互相改变进度语义与奖励口径（§6.5）。
+
 ### 1.3 目标用户分层
 
 | 层级 | 人群 | 复用内核比例 | 依赖内容包 |
@@ -60,7 +63,7 @@ TimeQuest 用一个本地桌面应用，把“目标看板 + 任务进度 + 时�
 ### 1.4 明确不做
 
 - 不做云同步、账号体系、排行榜、社交
-- 不做复杂甘特图、项目管理级依赖关系
+- 不做复杂项目级依赖关系与关键路径计算；轻量项目阶段与甘特式排期自 4.1.0 起提供，不引入任务依赖图
 - 不做惩罚性机制（掉级、扣血、断连击清零历史）
 - 不做富文本便签（纯文本，富文本后续迭代）
 - 不做移动端（只做 Windows 桌面；架构上不排斥后续 Tauri 移动端）
@@ -305,6 +308,10 @@ TimeQuest 用一个本地桌面应用，把“目标看板 + 任务进度 + 时�
 
 **约束**：插件**不新增数据库表**；安装状态登记在 `app_settings`，不影响导出/导入的数据表清单。
 
+**错题复习卡（4.1.x）**：`mistake-review-cards` 插件安装后，按科目从错题本抽取当天到期的复习卡；`daily_cards` / `only_pending` 两个选项由后端读取并真实驱动抽卡。复习状态 `last_reviewed_at` / `review_count` 直接挂在 `mistakes` 行上，不新建表；同一本地日重复完成幂等，隔天重新到期。命令为 `list_mistake_review_cards` / `mistake_review_counts` / `complete_mistake_review`。插件安装后今日面板与 Widget 显示待复习数量。该插件按下方投产门槛补齐后重新上架。
+
+**投产门槛**：插件清单只能声明已接线的能力；未接线的选项 / 能力不得作为可安装插件上架。曾下架的 `focus-25` 因 25/5 循环与 `focus_minutes` / `break_minutes` 无生产消费者；内置 `pomodoro_plan` 只生成排期常用时长，不等于运行时专注/休息循环（见 `AGENTS.md`「插件投产门槛」）。
+
 ---
 
 ### M10. 教材导入与任务矩阵（v2.0 – v3.6）
@@ -492,6 +499,7 @@ CREATE TABLE actual_logs (
   tag_type     TEXT NOT NULL DEFAULT 'study'
                CHECK(tag_type IN ('study','sport','game','other')),
   session_id   INTEGER REFERENCES task_sessions(id),
+  -- 4.1.0 起增加 project_id / project_task_id 归口列，见 §5.7
   note         TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
@@ -518,6 +526,8 @@ CREATE TABLE mistakes (
   graph_topic_id    TEXT,
   graph_subject     TEXT,
   graph_topic_name  TEXT,
+  last_reviewed_at  TEXT,
+  review_count      INTEGER NOT NULL DEFAULT 0,
   created_at        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   updated_at        TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
@@ -606,9 +616,13 @@ CREATE TABLE exam_records (
 tracks ──┬── subjects ──┬── exam_scores ── exam_sessions
          │              └── tasks (subject 为开放字符串，按名称关联)
          └── goals
+
+projects ──┬── project_tasks ──┬── project_task_notes（项目记录）
+           │                   └── actual_logs (project_task_id)
+           └── actual_logs (project_id)
 ```
 
-`tasks / task_sessions / actual_logs` 不挂在任何赛道下 —— 它们是**全局**的，赛道只提供「科目字典 / 目标 / 满分口径」这层解释。
+`tasks / task_sessions / actual_logs` 不挂在任何赛道下 —— 它们是**全局**的，赛道只提供「科目字典 / 目标 / 满分口径」这层解释。项目域与学习域并列，只在共享工时账本 `actual_logs` 上发生归口关系，不挂在赛道或 `tasks` 下（§6.5）。
 
 ### 5.3 索引
 
@@ -617,6 +631,9 @@ task_sessions(date) / task_sessions(task_id)
 actual_logs(date) / actual_logs(session_id)
 exam_records(exam_date)
 task_knowledge_points(task_id)
+project_tasks(project_id) / project_tasks(project_id, owner)
+project_task_notes(task_id) / project_task_notes(task_id, record_date, archived)
+actual_logs(project_id) / actual_logs(project_task_id)
 ```
 
 ### 5.4 v4.0.0 新增表
@@ -701,6 +718,7 @@ CREATE INDEX idx_exam_sessions_date ON exam_sessions(date);
 | M-03 `create_goals` | 建表；把 `localStorage` 旧目标迁入（前端一次性，读出即删 key） | 迁完清 key，不重复迁 |
 | M-04 `split_exam_records` | 建 `exam_sessions` / `exam_scores`；旧 6 列展开成 6 行；保留旧表不删（只读留档） | 重复执行不重复插 |
 | M-05 `profile_trim` | `user_profile` 的 `grade` / `region` / `total_target` / `subject_targets` 保留但不再作为权威来源（权威改为 `tracks` / `subjects` / `goals`） | 无数据变更 |
+| M-06 `add_mistake_review` | `mistakes` 增加 `last_reviewed_at` / `review_count` 及到期索引 | 旧备份缺列导入时为 NULL / 0 |
 
 **迁移硬约束**：
 
@@ -730,7 +748,10 @@ CREATE INDEX idx_exam_sessions_date ON exam_sessions(date);
   "user_profile": {...},
   "app_settings": {...},
   "imported_textbooks": [...],
-  "task_knowledge_points": [...]
+  "task_knowledge_points": [...],
+  "projects": [...],
+  "project_tasks": [...],
+  "project_task_notes": [...]
 }
 ```
 
@@ -739,6 +760,66 @@ CREATE INDEX idx_exam_sessions_date ON exam_sessions(date);
 - `version: 1`（旧 payload）导入时：缺 `tracks`/`subjects`/`goals` 时建默认高考赛道 + 六科目 + 种子目标；`exam_records` 六列映射为 `exam_sessions` + `exam_scores` 行。导入返回 Ok。
 - `version: 2` 导入时：完整写入。
 - 导出 `version` 常量升为 2；旧版读取器忽略未知键即可（保持向后兼容）。
+- `version: 2` 且含 `projects` 键时按项目三表全量覆盖；缺 `projects` 键的老备份导入时**不清空**当前项目数据。
+- 导入顺序：项目三表先于 `actual_logs`，保证归口外键有效；导入时同样校验「有 `project_task_id` 必有 `project_id`，且任务归属该项目」。
+
+### 5.7 4.1.0 项目域（与学习域并列）
+
+> 4.1.0 引入的个人项目域是独立实体，不是 `tasks` 的上层容器；它只在 `actual_logs` 上与学习域共享工时事实源。架构决策见 §6.5。
+
+| 迁移 | 动作 |
+|---|---|
+| `20261129000000_create_projects` | 建 `projects` / `project_tasks` / `project_task_notes`；`actual_logs` 增加 `project_id` / `project_task_id` 归口列 |
+| `20261129120000_project_workbench` | `project_tasks` 增加 `owner`；`project_task_notes` 增加 `record_date` / `archived`；老记录用 `created_at` 日期兜底 |
+| `20261129130000_project_task_schedule` | `project_tasks` 增加 `start_date` / `due_date`，供总计划甘特使用 |
+
+```sql
+CREATE TABLE projects (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  description TEXT,
+  color       TEXT,
+  archived    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE project_tasks (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  phase        INTEGER NOT NULL DEFAULT 1 CHECK(phase >= 1),
+  title        TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'planned'
+               CHECK(status IN ('planned','in_progress','done')),
+  owner        TEXT,
+  start_date   TEXT,
+  due_date     TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  completed_at TEXT
+);
+
+CREATE TABLE project_task_notes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id     INTEGER NOT NULL REFERENCES project_tasks(id) ON DELETE CASCADE,
+  content     TEXT NOT NULL,
+  record_date TEXT,
+  archived    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+ALTER TABLE actual_logs ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL;
+ALTER TABLE actual_logs ADD COLUMN project_task_id INTEGER REFERENCES project_tasks(id) ON DELETE SET NULL;
+```
+
+**设计要点**：
+
+- 项目自有层级用 `ON DELETE CASCADE`；删除项目 / 阶段任务时保留 `actual_logs` 流水，只把归口列置 NULL。
+- `project_task_notes` 兼作项目记录：`record_date` 是业务日期，老数据用 `created_at` 的日期部分兜底；`archived` 保留归档记录。
+- 项目工时的唯一事实源是 `actual_logs.duration_min`，按 `project_id` / `project_task_id` 聚合；项目侧不产生 XP、连击、成就，也不写 `user_stats`。
+- 统计互斥：`stats_plan_vs_actual_impl` / `stats_method_share_impl` / `stats_tag_type_totals_impl` 用 `project_id IS NULL` 排除项目工时；项目工时通常 `tag_type='other'`，不参与学习方式占比。
+- 导出 / 导入：项目三表是 payload 顶层键；导入顺序必须项目三表先于 `actual_logs`；导入时同样校验「有 `project_task_id` 必有 `project_id` 且任务归属该项目」。缺 `projects` 键的老备份不清空当前项目数据。
 
 ---
 
@@ -785,7 +866,7 @@ graph TB
 | 游戏化 UI | Questro + canvas-confetti | Combo Meter / Toast / Progress Rings / 庆祝 |
 | 数据库 | SQLite（rusqlite） | 本地存储 |
 | 业务逻辑 | Rust commands | 所有 SQL 读写、完成事务、时长计算 |
-| 测试 | cargo test + vitest | 30 个 Rust 集成测试文件 + 前端单测 |
+| 测试 | cargo test + vitest | 40 个 Rust 集成测试文件 + 前端单测 |
 
 ### 6.3 架构约定
 
@@ -795,6 +876,7 @@ graph TB
 - 所有状态变更（完成/改期/部分完成）在 Rust command 中用事务保证一致性。
 - **新增（4.0.0）**：领域词（科目 / 满分 / 年级 / 省份 / 目标日期）一律来自 `tracks / subjects / goals` 或插件资源，代码中只允许出现通用默认值兜底。
 - **新增（4.0.0）**：插件仍是数据包，不引入脚本执行；赛道包通过「插种子行 + 解包资源」生效。
+- **新增（4.1.0）**：项目域与学习域并列；项目域不写 XP / 连击 / 成就；跨域组合只允许发生在工时账本与呈现层（§6.5）。
 
 ### 6.4 目录结构（4.0.0 目标）
 
@@ -815,6 +897,78 @@ src-tauri/
     tracks/      赛道包
 ```
 
+### 6.5 个人项目管理后的架构演进决策（v4.1.0）
+
+> 本节为架构决策记录。4.1.0 引入个人项目域后，产品方法论仍是「单人项目管理」，但**写模型层维持学习域与项目域并列**，不把项目提升为全局底座。
+
+#### 6.5.1 决策一：是否以个人项目管理为核心底座
+
+**结论：否。**「单人项目管理」是方法论定位，不是实体模型等价。
+
+| 维度 | 学习域 | 项目域 |
+|---|---|---|
+| 核心对象 | 科目 / 轮次 / 场次 | 项目 / 阶段 / 任务 |
+| 进度单位 | `actual_units` | `duration_min` |
+| 完成语义 | 完成 / 改期 / 部分完成 | 阶段状态推进 |
+| 激励语义 | XP / 连击 / 成就 | 不产生 XP / 连击 / 成就 |
+| 统计口径 | 计划 vs 实际、方式占比 | 项目工时汇总 |
+
+- 现有隔离是有意设计：项目域拥有私有层级，仅通过工时账本归口；统计显式互斥；导出导入往返有护栏。
+- 唯一合法交汇点：共享工时账本作为事实源，以及呈现层的组合视图。
+- 禁止：项目域写 XP / 连击 / 成就；学习域读项目阶段；定义跨两域的「总达成率」；新增跨域写路径。
+- 底座重估触发条件（须同时满足）：① 多数活跃用户第一动作为新建项目；② 项目工时持续超过学习工时；③ 用户心智由备考工具转为个人推进器；④ 两域进度语义实际趋于同构。
+
+#### 6.5.2 决策二：高考身份是否作为角色设定
+
+**结论：否。** 高考是默认赛道模板 + 用户上下文，不是角色。角色隐含身份切换 / 权限 / 数据归属分叉，与「一人多目标并存」冲突。
+
+判定规则：
+
+- 可同时存在多个 → 赛道 / 目标；
+- 需要不同权限或数据隔离 → 角色（当前产品不引入）；
+- 只改变默认视图、文案与推荐 → 赛道配置。
+
+高考赛道承载科目、目标分、倒计时、年级 / 地区上下文、默认首屏与引导文案。主赛道 `isPrimary` 只影响默认落地页，不影响数据可见性、统计口径、完成与奖励规则。
+
+#### 6.5.3 决策三：赛道驱动的 UI/UX 差异边界
+
+| 维度 | 赛道可影响 | 赛道不可影响 |
+|---|---|---|
+| 导航 | 默认落地页、推荐卡排序 | 隐藏 / 移除固定入口 |
+| 首页 | 倒计时看板 vs 项目看板 | 混用两域数据来源 |
+| 文案与视觉 | 语气、术语、强调信息 | 完成定义措辞 |
+| 引导 | 上下文问题、默认目标 | 写入的数据模型 |
+| 统计 | 展示哪组指标 | 指标算法与口径 |
+| 数据可见性 / 奖励 | — | 按赛道过滤数据、改写 XP / 连击 / 成就 |
+
+原则：**赛道决定「先看到什么」，不决定「数据属于谁、怎么算完成」。**
+
+#### 6.5.4 分层与依赖
+
+四层结构与依赖方向自上而下：呈现层 → 赛道层 → 领域层 → 内核层。
+
+- 内核层：工时账本、日期范围、引用完整性、导入导出、窗口外壳；保持赛道与领域无关。
+- 领域层：学习域与项目域并列，互不引用对方语义。
+- 赛道层：赛道模板与用户上下文；不得穿透到写模型。
+- 呈现层：导航、首页、组件组合与文案；跨域组合仅在此发生。
+- 依赖只向下；内核零污染护栏继续有效并扩展。
+
+#### 6.5.5 演进阶段
+
+| 阶段 | 内容 | 完成标志 |
+|---|---|---|
+| S0 固化边界 | 维持双域并列；不新增跨域写路径 | 项目域不写奖励；统计不混算 |
+| S1 赛道配置化 | 高考语境收敛到赛道模板，消除散落页面分支 | 新增赛道成本约为配置成本 |
+| S2 聚合层统一 | 出现高频跨域需求时，在呈现层做今日 / 本周统一视图 | 不修改两域写模型 |
+| S3 底座重估 | 满足 §6.5.1 触发条件后再评估写模型上移 | 走完整 PRD 变更流程 |
+
+#### 6.5.6 开发优化优先级（基于本次分析）
+
+- **P0 文档债**：4.1.0 项目域尚未进入 §5 数据模型，需补齐项目表、归口列、导出导入键与统计互斥口径。
+- **P1 边界护栏**：把「项目域不写奖励 / 统计不混算 / 内核无赛道词」纳入测试清单与 `AGENTS.md`。
+- **P2 赛道收口（已完成）**：高考种子常量与引导默认模板号集中到 `src/lib/track.ts`；后端默认目标名复用默认赛道名常量；`Onboarding` 同一赛道上下文判断只派生一次。默认选择、文案与落库行为不变。
+- **P3 呈现聚合**：待需求明确后做统一视图，不改写两域写模型。
+
 ---
 
 ## 7. 命名与品牌规范
@@ -832,6 +986,7 @@ src-tauri/
 | 托盘 tooltip | `TimeQuest · 目标倒计时` | 托盘空间有限，用短副标 |
 | 数据库文件名 | `timequest.db` | 放在 Tauri appData 目录 |
 | 导出文件名 | `timequest-backup-YYYYMMDD.json` | 便于识别 |
+| 赛道包名（展示） | `高考赛道包` | 与内置赛道「高考」区分；未安装时角标为「可选增强」，不显示误导性的「未安装」 |
 | 赛道包 id | `track-<slug>`，如 `track-gaokao` | 小写连字符 |
 | 科目 key | 小写英文 slug，如 `chinese` / `ielts-writing` | 与 `label` 分离，label 可本地化 |
 
@@ -947,6 +1102,8 @@ export const DB_FILE = "timequest.db";
 | **内核被领域词污染** | 加护栏：L0 模块不允许出现科目名/满分常量（可用测试或 grep 检查兜底） |
 | **赛道包引入脚本执行风险** | 坚持「数据包」定位，不引入脚本引擎；资源路径做安全相对路径校验 |
 | **i18n 提前投入导致范围蔓延** | 4.0.0 明确不做；只把赛道相关文案集中到单一收口点，为将来留路 |
+| **项目域与学习域边界模糊** | 维持双域并列；项目域不写 XP / 连击 / 成就；统计显式互斥；跨域组合仅在工时账本与呈现层（§6.5） |
+| **按角色分叉 UI 导致数据割裂** | 高考建模为赛道而非角色；主赛道只影响默认呈现，不影响数据可见性、统计口径与奖励规则 |
 
 ---
 
@@ -960,6 +1117,8 @@ export const DB_FILE = "timequest.db";
 - 更多赛道包（雅思、托福、考研、自考、技能习得）
 - 知识图谱 `grade/stage/semester` 降级为通用 `tags`，以支持非 K12 分级
 - 轨道制目标（多目标并行推进）
+- 跨域统一今日 / 本周聚合视图（仅在呈现层，不改写两域写模型，见 §6.5）
+- 项目域底座重估（仅在 §6.5.1 触发条件全部满足后启动）
 
 ---
 

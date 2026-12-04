@@ -26,6 +26,7 @@ import type {
   KnowledgePackEntry,
   KnowledgeTopic,
   Mistake,
+  MistakeReviewCounts,
   PlanVsActualRow,
   PluginInfo,
   PluginOptionValue,
@@ -340,6 +341,11 @@ export const api = {
   updateMistake: (id: number, payload: UpdateMistakePayload) =>
     invoke<Mistake>("update_mistake", { id, payload }),
   deleteMistake: (id: number) => invoke<void>("delete_mistake", { id }),
+  listMistakeReviewCards: (subject?: string | null) =>
+    invoke<Mistake[]>("list_mistake_review_cards", { subject: subject ?? null }),
+  mistakeReviewCounts: () => invoke<MistakeReviewCounts>("mistake_review_counts"),
+  completeMistakeReview: (id: number) =>
+    invoke<MistakeReviewCounts>("complete_mistake_review", { id }),
 
   // plugins (toolbox)
   listPlugins: () => invoke<PluginInfo[]>("list_plugins"),

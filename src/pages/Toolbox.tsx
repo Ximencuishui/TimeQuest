@@ -123,7 +123,13 @@ function PluginTile({
       testId={`plugin-tile-${plugin.id}`}
       icon={toolIcon(plugin.icon, plugin.name)}
       name={plugin.name}
-      badge={plugin.installed ? undefined : "未安装"}
+      badge={
+        plugin.installed
+          ? undefined
+          : plugin.kind === "track"
+            ? "可选增强"
+            : "未安装"
+      }
       onClick={onOpen}
     />
   );

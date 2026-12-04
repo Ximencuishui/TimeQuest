@@ -1,26 +1,29 @@
 {
   "id": "mistake-review-cards",
   "name": "错题复习卡",
-  "summary": "把错题本里的待订正题目做成复习卡片，每天开工前先过一遍。",
+  "summary": "把错题本里的题目按科目抽成每日复习卡，今日面板和悬浮窗会显示待复习数量。",
   "author": "TimeQuest 官方",
   "version": "1.0.0",
   "icon": "🃏",
   "capabilities": [
-    "工具箱：按科目生成错题复习卡",
-    "今日面板显示待复习错题数量"
+    "工具箱：按科目抽取错题生成复习卡",
+    "今日面板 / Widget 显示待复习错题数量",
+    "「每天复习卡片数 / 只复习未订正」真实驱动抽卡"
   ],
   "options": [
     {
       "key": "daily_cards",
       "label": "每天复习卡片数",
       "kind": "number",
-      "default": "10"
+      "default": "10",
+      "help": "每天最多抽这么多张；改完下次抽卡生效。"
     },
     {
       "key": "only_pending",
       "label": "只复习未订正的错题",
       "kind": "bool",
-      "default": "true"
+      "default": "true",
+      "help": "关掉后已订正的错题也会进入复习卡。"
     }
   ]
 }

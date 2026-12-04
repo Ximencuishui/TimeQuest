@@ -43,6 +43,8 @@ function makeMistake(partial: Partial<Mistake> & { id: number }): Mistake {
     graph_topic_name: null,
     created_at: "2026-11-18 10:00:00",
     updated_at: "2026-11-18 10:00:00",
+    last_reviewed_at: null,
+    review_count: 0,
     ...partial,
   };
 }

@@ -2,15 +2,20 @@ import { useEffect, useState } from "react";
 import { useSessionsByDate } from "../hooks/useSessions";
 import { useAppSetting } from "../hooks/useAppSetting";
 import { useGoals } from "../hooks/useGoals";
+import { useMistakeReviewCounts } from "../hooks/useMistakeReview";
 import { computeCountdown, todayStr } from "../lib/date";
 import { resolvePrimaryGoal } from "../lib/goals";
 import { StudyRemaining } from "../components/StudyRemaining";
 import { findScrollTargetSession, sessionTimePhase } from "../lib/sessionTime";
+import { MISTAKE_REVIEW_PLUGIN_ID } from "../lib/constants";
 import { DAILY_LIMIT_SETTING_KEY, parseDailyLimit } from "../lib/studyPlan";
+import { usePlugins } from "../hooks/usePlugins";
 import { hideWidgetWindow, requestFocusSession } from "../lib/widgetWindow";
 
 export function WidgetPage() {
   const { data: goals = [] } = useGoals();
+  const { data: reviewCounts } = useMistakeReviewCounts();
+  const { data: plugins = [] } = usePlugins();
   const primary = resolvePrimaryGoal(goals);
   const targetDate = primary?.date;
   const [now, setNow] = useState(() => new Date());
@@ -78,6 +83,18 @@ export function WidgetPage() {
             请先在设置中添加目标日期
           </p>
         )}
+
+        {plugins.some(
+          (plugin) =>
+            plugin.id === MISTAKE_REVIEW_PLUGIN_ID && plugin.installed,
+        ) && reviewCounts && reviewCounts.total > 0 ? (
+          <p
+            data-testid="widget-review-count"
+            className="mt-1 text-[11px] text-zinc-400"
+          >
+            待复习错题 {reviewCounts.total} 张
+          </p>
+        ) : null}
 
         <div
           data-testid="widget-session"

@@ -475,8 +475,8 @@ async fn plugin_option_defaults_are_backward_compatible() {
     let plugins = list_plugins_impl(&conn).expect("list plugins");
     let plugin = plugins
         .iter()
-        .find(|plugin| plugin.id == "focus-25")
-        .expect("focus-25");
+        .find(|plugin| plugin.id == "weekly-review-template")
+        .expect("weekly-review-template");
 
     for option in &plugin.options {
         assert!(option.help.is_empty(), "没写 help 就是空");
@@ -484,6 +484,21 @@ async fn plugin_option_defaults_are_backward_compatible() {
         assert!(!option.advanced, "没标 advanced 就是普通选项");
         assert!(!option.secret, "没标 secret 就不是敏感项");
     }
+
+    let _ = std::fs::remove_file(&path);
+}
+
+/// focus-25 曾宣称 25/5 循环与两个选项，但没有任何生产代码消费，
+/// 已按保守方案从内置插件仓库下架；不得再以可安装插件形式回填。
+#[tokio::test]
+async fn focus_25_plugin_is_not_in_the_catalog() {
+    let (path, conn) = open_rusqlite_migrated().await;
+
+    let plugins = list_plugins_impl(&conn).expect("list plugins");
+    assert!(
+        plugins.iter().all(|plugin| plugin.id != "focus-25"),
+        "focus-25 未接线，不允许重新上架工具箱"
+    );
 
     let _ = std::fs::remove_file(&path);
 }
@@ -516,6 +531,7 @@ async fn catalog_distinguishes_track_packages_from_regular_plugins() {
         .find(|plugin| plugin.id == "track-gaokao")
         .expect("内置仓库里要有高考赛道包");
     assert_eq!(track_package.kind, "track");
+    assert_eq!(track_package.name, "高考赛道包");
     let provides = track_package.provides.as_ref().expect("provides");
     assert_eq!(
         provides.track.as_ref().map(|track| track.name.as_str()),

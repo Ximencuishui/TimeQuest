@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { startOfMonth } from "date-fns";
 import { CalendarView } from "../components/CalendarView";
 import { DateField } from "../components/DateField";
@@ -14,7 +14,10 @@ import { TimeRangeField } from "../components/TimeRangeField";
 import { TodayTimeline } from "../components/TodayTimeline";
 import { LoadingState } from "../components/StateViews";
 import { backendErrorDetail } from "../lib/backendError";
+import { MISTAKE_REVIEW_PLUGIN_ID } from "../lib/constants";
 import { useCurrentTime } from "../hooks/useCurrentTime";
+import { useMistakeReviewCounts } from "../hooks/useMistakeReview";
+import { usePlugins } from "../hooks/usePlugins";
 import { useNotes } from "../hooks/useNotes";
 import { useTasks } from "../hooks/useTasks";
 import {
@@ -61,6 +64,8 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
   );
   const { data: tasks = [] } = useTasks(false);
   const { data: allNotes } = useNotes();
+  const { data: reviewCounts } = useMistakeReviewCounts();
+  const { data: plugins = [] } = usePlugins();
   const { create, complete, reschedule, remove } = useSessionMutations();
   const startFocus = useFocusStore((s) => s.start);
   const isViewingToday = date === todayStr(now);
@@ -238,6 +243,22 @@ export function Today({ focusSessionId = null }: { focusSessionId?: number | nul
           </div>
         ) : null}
       </div>
+
+      {plugins.some(
+        (plugin) =>
+          plugin.id === MISTAKE_REVIEW_PLUGIN_ID && plugin.installed,
+      ) && reviewCounts && reviewCounts.total > 0 ? (
+        <Link
+          to={`/toolbox/plugins/${MISTAKE_REVIEW_PLUGIN_ID}`}
+          data-testid="today-review-link"
+          className="mb-4 flex items-center justify-between rounded-xl border border-orange-500/20 bg-orange-500/10 px-4 py-3 text-sm text-orange-100 transition hover:bg-orange-500/15"
+        >
+          <span>今天有错题等你回看</span>
+          <span className="font-mono" data-testid="today-review-count">
+            {reviewCounts.total} 张 →
+          </span>
+        </Link>
+      ) : null}
 
       {view === "calendar" ? (
         <>

@@ -13,6 +13,7 @@ import {
   canonicalProvince,
 } from "../lib/profile";
 import {
+  DEFAULT_TRACK_TEMPLATE_ID,
   TRACK_TEMPLATES,
   dateRuleFromPackages,
   mergeTemplateSubjects,
@@ -62,8 +63,9 @@ function Onboarding({ initial }: { initial: UserProfile }) {
   const setCompleted = useSetSetting(ONBOARDING_KEY);
   const qc = useQueryClient();
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [templateId, setTemplateId] = useState<TrackTemplateId>("gaokao");
+  const [templateId, setTemplateId] = useState<TrackTemplateId>(DEFAULT_TRACK_TEMPLATE_ID);
   const template = trackTemplateById(templateId);
+  const needsGaokaoContext = template.requiresGaokaoContext;
   // 科目清单 = 模板给的 + 库里已有的（库里改过的目标优先）。
   // 引导时不带出库里多出来的科目：用户还没选定赛道。
   const { data: storedSubjects = [] } = useSubjects();
@@ -79,7 +81,7 @@ function Onboarding({ initial }: { initial: UserProfile }) {
   const [region, setRegion] = useState(canonicalProvince(initial.region) ?? initial.region);
   const [goalName, setGoalName] = useState(template.goalName);
   const [target, setTarget] = useState(
-    template.requiresGaokaoContext ? String(initial.total_target || "") : "",
+    needsGaokaoContext ? String(initial.total_target || "") : "",
   );
   const [subjectGoals, setSubjectGoals] = useState<Record<string, string>>(() =>
     Object.fromEntries(subjectRows.map((subject) => [subject.key, String(subject.goal)])),
@@ -91,7 +93,7 @@ function Onboarding({ initial }: { initial: UserProfile }) {
 
   const score = parseTarget(target, template.maxScore);
   const regionOk = canonicalProvince(region) != null;
-  const needsRegion = template.requiresGaokaoContext;
+  const needsRegion = needsGaokaoContext;
   const needsGrade = templateNeedsGrade(template, plugins.data ?? []);
   // 目标日期的规则以赛道包为准，没装包就用内置模板里的那份。
   const packageRule = useMemo(
@@ -111,9 +113,8 @@ function Onboarding({ initial }: { initial: UserProfile }) {
     const effective = next.available ? next : trackTemplateById("custom");
     setTemplateId(effective.id);
     setGoalName(effective.goalName);
-    setTarget(
-      effective.requiresGaokaoContext ? String(initial.total_target || "") : "",
-    );
+    const effectiveNeedsContext = effective.requiresGaokaoContext;
+    setTarget(effectiveNeedsContext ? String(initial.total_target || "") : "");
     setDateOverride(null);
     setSubjectGoals(
       Object.fromEntries(
@@ -130,7 +131,7 @@ function Onboarding({ initial }: { initial: UserProfile }) {
     setBusy(true);
     setError("");
     try {
-      if (template.requiresGaokaoContext) {
+      if (needsGaokaoContext) {
         await update.mutateAsync({
           ...initial,
           grade,
@@ -405,7 +406,7 @@ function Onboarding({ initial }: { initial: UserProfile }) {
               >
                 开启真实记录（推荐）
               </button>
-              {template.requiresGaokaoContext ? (
+              {needsGaokaoContext ? (
                 <button
                   type="button"
                   className="rounded-lg border border-white/15 px-4 py-3 text-sm disabled:opacity-40"

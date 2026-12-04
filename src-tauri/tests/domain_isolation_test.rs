@@ -167,6 +167,27 @@ fn core_modules_do_not_read_the_legacy_score_table() {
     }
 }
 
+/// 项目域只记录工时与阶段状态，不接管学习域的奖励 / 进度语义。
+#[test]
+fn project_domain_does_not_write_learning_rewards() {
+    for module in ["src/commands/projects.rs", "src/commands/logs.rs"] {
+        let source = strip_comments(&read_module(module));
+        for token in [
+            "user_stats",
+            "xp_awarded",
+            "total_xp",
+            "achievement",
+            "gamification",
+            "complete_session",
+        ] {
+            assert!(
+                !source.contains(token),
+                "{module} 不该出现学习域奖励符号「{token}」；项目工时只落 actual_logs，不产 XP / 连击 / 成就。"
+            );
+        }
+    }
+}
+
 #[test]
 fn no_module_outside_the_domain_adapters_carries_domain_constants() {
     // 默认全量扫描：名单之外的新文件自动受检，不用每次改护栏。

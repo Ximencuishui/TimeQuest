@@ -1,16 +1,5 @@
 import type { UserProfile } from "../types";
 
-export const SUBJECT_FIELDS = [
-  { key: "chinese", label: "语文" },
-  { key: "math", label: "数学" },
-  { key: "english", label: "英语" },
-  { key: "physics", label: "物理" },
-  { key: "chemistry", label: "化学" },
-  { key: "biology", label: "生物" },
-] as const;
-
-export type SubjectKey = (typeof SUBJECT_FIELDS)[number]["key"];
-
 export const GRADES = ["高一", "高二", "高三"] as const;
 
 /** 头像读取前的上限，避免大文件先进入渲染进程内存。 */
@@ -63,36 +52,6 @@ export const PROVINCES = [
 
 const PROVINCE_SET = new Set<string>(PROVINCES);
 
-/**
- * 高考六科的满分：语数英各 150，物化生各 100，合计 750。
- *
- * 4.0 起这只是「高考」赛道模板的种子数据——
- * 真正的满分落在 `subjects` 表的 `full_mark` 列上，用户可以自己改。
- */
-export const GAOKAO_SUBJECT_FULL_MARKS = {
-  chinese: 150,
-  math: 150,
-  english: 150,
-  physics: 100,
-  chemistry: 100,
-  biology: 100,
-};
-
-/**
- * 高考六科的默认目标分。
- *
- * 4.0 起这只是「高考」赛道模板的种子数据，不再是权威来源——
- * 真正的目标落在 `subjects` 表的 `goal` 列上。
- */
-export const DEFAULT_SUBJECT_TARGETS = {
-  chinese: 120,
-  math: 130,
-  english: 120,
-  physics: 80,
-  chemistry: 80,
-  biology: 80,
-};
-
 export const DEFAULT_USER_PROFILE: UserProfile = {
   avatar: null,
   grade: "高三",
@@ -100,15 +59,6 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   // 总分目标默认不设：它属于赛道，不同赛道的满分体系不一样。
   total_target: null,
 };
-
-/**
- * 引导第 1 步可选的学习方向。
- *
- * 4.0 起高考只是其中一条赛道，不再是产品的形态。其它方向先占位：
- * 选中后按「自定义」处理，等模板真正落地再各自展开。
- *
- * 赛道模板本身住在 `lib/track.ts` —— 那边才是赛道的权威描述。
- */
 
 /** 短名或带省/市/自治区后缀的写法都收成下拉里的那一项。对不上时返回 null。 */
 export function canonicalProvince(raw: string): string | null {

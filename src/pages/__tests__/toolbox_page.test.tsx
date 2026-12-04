@@ -111,4 +111,15 @@ describe("Toolbox page", () => {
     const tile = await screen.findByTestId("plugin-tile-focus-25");
     expect(tile.textContent).not.toContain("未安装");
   });
+
+  it("toolbox_marks_uninstalled_track_packages_as_optional_add_ons", async () => {
+    plugins = [
+      makePlugin({ id: "track-gaokao", name: "高考赛道包", kind: "track" }),
+    ];
+    renderToolbox();
+
+    const tile = await screen.findByTestId("plugin-tile-track-gaokao");
+    expect(tile.textContent).toContain("可选增强");
+    expect(tile.textContent).not.toContain("未安装");
+  });
 });

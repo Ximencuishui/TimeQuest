@@ -132,6 +132,8 @@ describe("PluginDetail page", () => {
       if (cmd === "list_plugins") return plugins;
       if (cmd === "list_plugin_options") return optionValues;
       if (cmd === "list_plugin_textbook_catalog") return CATALOG;
+      if (cmd === "mistake_review_counts") return { total: 0, by_subject: [] };
+      if (cmd === "list_mistake_review_cards") return [];
       if (cmd === "install_plugin") {
         const a = args as { id: string };
         plugins = plugins.map((plugin) =>
@@ -170,6 +172,22 @@ describe("PluginDetail page", () => {
     expect(screen.getByText("TimeQuest 官方 · v1.0.0 · 1 KB")).toBeInTheDocument();
     expect(
       screen.getByText("专注模式：25 分钟专注 + 5 分钟休息循环"),
+    ).toBeInTheDocument();
+  });
+
+  it("plugin_detail_explains_builtin_track_for_track_packages", async () => {
+    plugins = [
+      makePlugin({
+        id: "track-gaokao",
+        name: "高考赛道包",
+        kind: "track",
+        provides: { track: { name: "高考" } },
+      }),
+    ];
+    renderDetail("track-gaokao");
+
+    expect(
+      await screen.findByText(/「高考」赛道已内置启用/),
     ).toBeInTheDocument();
   });
 
@@ -339,5 +357,21 @@ describe("PluginDetail page", () => {
       screen.queryByText("高级设置（一般不用改）"),
       "没有高级选项时不该多一个折叠区",
     ).not.toBeInTheDocument();
+  });
+
+  it("plugin_detail_shows_review_cards_after_the_review_plugin_is_installed", async () => {
+    plugins = [
+      makePlugin({
+        id: "mistake-review-cards",
+        name: "错题复习卡",
+        installed: true,
+        options: [],
+      }),
+    ];
+    renderDetail("mistake-review-cards");
+
+    expect(
+      await screen.findByTestId("mistake-review-section"),
+    ).toBeInTheDocument();
   });
 });

@@ -218,6 +218,24 @@ pub struct Mistake {
     pub graph_topic_name: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// 最近一次复习完成的本地时间；NULL = 还没复习过。
+    pub last_reviewed_at: Option<String>,
+    /// 累计复习次数。
+    pub review_count: i64,
+}
+
+/// 某个科目下当天待复习的错题数。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MistakeReviewSubjectCount {
+    pub subject: String,
+    pub count: i64,
+}
+
+/// 今日面板 / Widget 用的待复习汇总。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MistakeReviewCounts {
+    pub total: i64,
+    pub by_subject: Vec<MistakeReviewSubjectCount>,
 }
 
 /// 挂在某个图谱知识点上的一条错题。

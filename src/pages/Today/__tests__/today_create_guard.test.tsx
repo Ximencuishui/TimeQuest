@@ -83,6 +83,7 @@ describe("Today create guard", () => {
       if (cmd === "list_sessions_by_date") return [existing];
       if (cmd === "find_overlaps") return [existing];
       if (cmd === "create_session") return existing;
+      if (cmd === "mistake_review_counts") return { total: 0, by_subject: [] };
       return null;
     });
   });
@@ -145,5 +146,24 @@ describe("Today create guard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("不能早于开始时间");
     expect(callsFor("create_session")).toBe(0);
     expect(callsFor("find_overlaps")).toBe(0);
+  });
+
+  it("today_shows_a_link_when_mistake_reviews_are_due", async () => {
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "list_tasks") return [mainTask];
+      if (cmd === "list_sessions_by_date") return [existing];
+      if (cmd === "list_plugins") {
+        return [{ id: "mistake-review-cards", installed: true }];
+      }
+      if (cmd === "mistake_review_counts") {
+        return { total: 4, by_subject: [{ subject: "数学", count: 4 }] };
+      }
+      return null;
+    });
+    renderToday();
+
+    const link = await screen.findByTestId("today-review-link");
+    expect(link).toHaveAttribute("href", "/toolbox/plugins/mistake-review-cards");
+    expect(screen.getByTestId("today-review-count")).toHaveTextContent("4 张");
   });
 });

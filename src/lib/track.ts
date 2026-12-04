@@ -1,10 +1,37 @@
 import type { DateRule, Goal, PluginInfo, Subject, Track } from "../types";
-import {
-  DEFAULT_SUBJECT_TARGETS,
-  GAOKAO_SUBJECT_FULL_MARKS,
-  SUBJECT_FIELDS,
-} from "./profile";
 import { GAOKAO_DATE_RULE, resolveDateRule } from "./examDate";
+
+/** 高考赛道的出厂科目字段。其它赛道由模板 / 赛道包自己提供。 */
+const SUBJECT_FIELDS = [
+  { key: "chinese", label: "语文" },
+  { key: "math", label: "数学" },
+  { key: "english", label: "英语" },
+  { key: "physics", label: "物理" },
+  { key: "chemistry", label: "化学" },
+  { key: "biology", label: "生物" },
+] as const;
+
+type SubjectKey = (typeof SUBJECT_FIELDS)[number]["key"];
+
+/** 高考六科的出厂满分：语数英 150，物化生 100，合计 750。 */
+const GAOKAO_SUBJECT_FULL_MARKS: Record<SubjectKey, number> = {
+  chinese: 150,
+  math: 150,
+  english: 150,
+  physics: 100,
+  chemistry: 100,
+  biology: 100,
+};
+
+/** 高考六科的出厂目标分。 */
+const DEFAULT_SUBJECT_TARGETS: Record<SubjectKey, number> = {
+  chinese: 120,
+  math: 130,
+  english: 120,
+  physics: 80,
+  chemistry: 80,
+  biology: 80,
+};
 
 export { subjectsByKey } from "./subjects";
 
@@ -22,6 +49,9 @@ export type TrackTemplateId =
   | "language"
   | "skill"
   | "custom";
+
+/** 引导默认选中的赛道。新增赛道不改变这个默认值。 */
+export const DEFAULT_TRACK_TEMPLATE_ID: TrackTemplateId = "gaokao";
 
 /** 模板里的一科。 */
 export type TrackSubjectTemplate = {

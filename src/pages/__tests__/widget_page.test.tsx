@@ -60,6 +60,7 @@ describe("WidgetPage", () => {
     mockedInvoke.mockReset();
     mockedInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === "list_sessions_by_date") return [activeSession];
+      if (cmd === "mistake_review_counts") return { total: 0, by_subject: [] };
       return null;
     });
   });
@@ -85,6 +86,22 @@ describe("WidgetPage", () => {
     });
     expect(screen.getByText("函数专项")).toBeInTheDocument();
     expect(screen.getByText("00:00–23:59")).toBeInTheDocument();
+  });
+
+  it("widget_page_shows_pending_review_count", async () => {
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "list_sessions_by_date") return [activeSession];
+      if (cmd === "list_plugins") {
+        return [{ id: "mistake-review-cards", installed: true }];
+      }
+      if (cmd === "mistake_review_counts") {
+        return { total: 3, by_subject: [{ subject: "数学", count: 3 }] };
+      }
+      return null;
+    });
+    renderWidget();
+
+    expect(await screen.findByTestId("widget-review-count")).toHaveTextContent("3 张");
   });
 
   it("widget_label_skips_main_shell", async () => {

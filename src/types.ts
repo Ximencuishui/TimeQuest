@@ -91,6 +91,22 @@ export type Mistake = {
   graph_topic_name: string | null;
   created_at: string;
   updated_at: string;
+  /** 最近一次复习完成的本地时间；null 表示还没复习过。 */
+  last_reviewed_at: string | null;
+  /** 累计复习次数。 */
+  review_count: number;
+};
+
+/** 某个科目下当天待复习的错题数。 */
+export type MistakeReviewSubjectCount = {
+  subject: string;
+  count: number;
+};
+
+/** 今日面板 / Widget 用的待复习汇总。 */
+export type MistakeReviewCounts = {
+  total: number;
+  by_subject: MistakeReviewSubjectCount[];
 };
 
 /** 挂在某个图谱知识点上的一条错题。 */
